@@ -63,7 +63,7 @@ done
 
 case "${INSTALLATION:l}" in
     dick) INSTALLATION="Dick"; MACHINE="CA-Desktop"; TARGET_HOME="/Users/dick/TorrentCore" ;;
-    tom) INSTALLATION="Tom"; MACHINE="vm"; TARGET_HOME="/Users/tomhyer/TorrentCore" ;;
+    tom) INSTALLATION="Tom"; MACHINE="toms-mac-mini-1"; TARGET_HOME="/Users/tomhyer/TorrentCore" ;;
     shared) INSTALLATION="Shared"; MACHINE="Any compatible Arm64 Mac"; TARGET_HOME="~/TorrentCore" ;;
     *) fail "--installation must be Dick, Tom, or Shared." ;;
 esac

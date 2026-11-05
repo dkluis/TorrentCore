@@ -185,6 +185,14 @@ The combined release command therefore prepares each managed app's required rest
 
 ## Combined Service/WebUI And Native-UI DMG
 
+Tom's installation target is **toms-mac-mini-1**, following the operator's 2026-11-05 single-system decision.
+The VM is deprecated; future Tom package metadata and runbooks name the mini. TVMaze, Transmission, TorrentCore,
+and SafariAcquisitionAgent will all run there, with VolumeMountMonitor remaining disabled in TVMaze's configuration.
+This target update does not migrate an installed system. During the operator-controlled move, preserve TorrentCore's
+database/runtime state, download paths, `torrentcore.env`, WebUI connection override, and WebUI2 connection profiles;
+reconcile completion callbacks and service endpoints with the mini. Existing VM records remain historical evidence,
+not installation proof for the mini. Current package commands and their approval/order requirements are unchanged.
+
 The combined DMG builder and managed-app deployer live under `Scripts/ServiceAppDMG`; they have no runtime dependency on the
 TVMaze repository and require no machine `live.json` manifest. Generation requires an installation target (`Dick`,
 `Tom`, or `Shared`) and a CPU choice. Dick and Tom retain installation-specific artifact names. Shared packages are
