@@ -2,8 +2,15 @@
 
 ## Supported Operator Surface
 
-- `TorrentCore.WebUI` is the supported rich operator client.
-- `TorrentCore.Web` and `TorrentCore.Avalonia` are not active delivery targets.
+- The native macOS client is the authoritative operator client.
+- `TorrentCore.WebUI2` is the browser operator client and follows Native functionality.
+- `TorrentCore.WebUI` (legacy Blazor), `TorrentCore.Web`, and `TorrentCore.Avalonia` are retired and must not be
+  reintroduced.
+
+## Logging
+
+- TorrentCore code does not use `ILogger`. Operator-visible events and failures are written through
+  `IActivityLogService` to the SQLite activity log. A source test enforces this.
 
 ## Category Routing
 

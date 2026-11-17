@@ -1,5 +1,6 @@
 #region
 
+using System.Text.Json;
 using TorrentCore.Core.Diagnostics;
 using TorrentCore.Core.Torrents;
 using TorrentCore.Persistence.Sqlite.Configuration;
@@ -11,8 +12,7 @@ namespace TorrentCore.Service.Configuration;
 
 public sealed class SqlitePersistenceInitializer(ResolvedTorrentCoreServicePaths servicePaths,
     SqliteSchemaMigrator sqliteSchemaMigrator, SqliteRuntimeSettingsStore runtimeSettingsStore,
-    IActivityLogService activityLogService, ITorrentStateStore torrentStateStore,
-    ILogger<SqlitePersistenceInitializer> logger) : IHostedService
+    IActivityLogService activityLogService, ITorrentStateStore torrentStateStore) : IHostedService
 {
     public async Task StartAsync(CancellationToken cancellationToken)
     {
@@ -21,11 +21,6 @@ public sealed class SqlitePersistenceInitializer(ResolvedTorrentCoreServicePaths
         await runtimeSettingsStore.EnsureInitializedAsync(cancellationToken);
         await torrentStateStore.EnsureInitializedAsync(cancellationToken);
 
-        logger.LogInformation(
-            "TorrentCore SQLite persistence is ready. DatabaseFilePath={DatabaseFilePath}",
-            servicePaths.DatabaseFilePath
-        );
-
         await activityLogService.WriteAsync(
             new ActivityLogWriteRequest
             {
@@ -33,6 +28,7 @@ public sealed class SqlitePersistenceInitializer(ResolvedTorrentCoreServicePaths
                 Category  = "startup",
                 EventType = "service.persistence.ready",
                 Message   = "SQLite persistence is initialized.",
+                DetailsJson = JsonSerializer.Serialize(new { servicePaths.DatabaseFilePath }),
             }, cancellationToken
         );
     }

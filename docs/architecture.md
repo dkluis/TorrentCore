@@ -11,8 +11,8 @@ It is intentionally separate from TVMaze.
 Primary components:
 
 - `TorrentCore.Service`
-- `TorrentCore.WebUI`
 - `TorrentCore.WebUI2` (desktop WebAssembly client and Kestrel host)
+- Native macOS client (`clients/apple`)
 - `TorrentCore.Contracts`
 - `TorrentCore.Client`
 - `TorrentCore.Core`
@@ -24,12 +24,11 @@ the child runtime. The launcher executes that helper from the sealed bundle whil
 host-local configuration and installed version metadata. Packaging changes process representation only and does not
 move SQLite, cache, download, category, or callback state into the sealed app bundle.
 
-The existing browser UI is `TorrentCore.WebUI`. On Arm64 macOS it is represented by the background-only
-`TorrentCoreWebUI.app`; bundled runtime and static assets remain sealed while host-local configuration stays under
-`~/TorrentCore/WebUI`. New managed DMGs treat Service, WebUI, and WebUI2 as one install, backup, recovery, and verification
-unit. The native `TorrentCore.app` remains a separate drag-to-Applications client.
+On Arm64 macOS, WebUI2 is represented by the background-only `TorrentCoreWebUI2.app`. Managed DMGs treat Service and
+WebUI2 as one install, backup, recovery, and verification unit. The native `TorrentCore.app` remains a separate
+drag-to-Applications client.
 
-WebUI2 runs alongside the existing WebUI until operator acceptance. Its MudBlazor WebAssembly client follows the
+WebUI2 is the browser UI. Its MudBlazor WebAssembly client follows the
 Native macOS actions, fields, confirmations, and settings groups, using TVMaze WebUI-2 table and overlay patterns.
 The Kestrel host serves browser assets and forwards the existing service API through `TorrentCore.Client` contracts;
 there are no service API, engine, or database changes. This UI is desktop-only.
@@ -43,6 +42,8 @@ Removed surfaces:
 
 - `TorrentCore.Web`
 - `TorrentCore.Avalonia`
+- `TorrentCore.WebUI` (legacy Blazor browser UI, retired 2026-11-17; see
+  [deployment](deployment.md#legacy-webui-retirement))
 
 ## Ownership Boundary
 
@@ -103,7 +104,7 @@ protect rows associated with torrent ids still present in the live `torrents` ta
 service-level rows, while history eligibility is based on the row's last-updated timestamp. Successful operations
 write a service audit log after deletion.
 
-The WebUI stays a thin client over service contracts. It must not:
+Operator UIs stay thin clients over service contracts. They must not:
 
 - call MonoTorrent directly
 - mutate persistence directly
@@ -119,7 +120,7 @@ first check succeeds. Ready and degraded checks use their independent configured
 Automatic provider recovery runs within that same serialized coordinator. One persisted provider selection chooses
 ExpressVPN or PIA; controller adapters share the existing bounded external-process runner. Recovery policy and delays
 are shared, and only a successful public-IP probe can restore processing. PIA relies on operator-enabled background
-mode and never modifies its routing configuration. The native macOS client exposes the selector; WebUI is unchanged.
+mode and never modifies its routing configuration. The native macOS client exposes the selector.
 
 A routine check does not close the execution gate or publish degraded state. A failed check closes admission before
 suspending and disposing MonoTorrent. A later successful degraded check recreates and recovers MonoTorrent before
@@ -185,7 +186,7 @@ no additional SQLite migration/table or retention exception is needed. An intent
 local rejection as `NotificationNotRequired`; an enabled but unavailable/misconfigured callback stays pending.
 TorrentCore API v1 gains additive settings fields. Slice 6 adds read-only rejection evidence/filtering in Native
 1.1.0 build 18 and WebUI2 History; see [operator settings](operator-settings.md#inspecting-media-payload-rejections-slice-6).
-Evidence is opt-in so older strict Native decoders retain their existing response shape. Legacy WebUI is unchanged.
+Evidence is opt-in so older strict Native decoders retain their existing response shape.
 The operator accepted the CA-Server rejection/alternate test as sufficient to begin Slice 6; UI acceptance remains
 separate CA-Server work. Normal valid-media completion is already accepted.
 

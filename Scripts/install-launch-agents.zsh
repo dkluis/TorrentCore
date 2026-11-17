@@ -8,26 +8,26 @@ source "${SCRIPT_DIR}/lib/torrentcore-common.zsh"
 tc_load_env_file
 
 SERVICE_TEMPLATE="${SCRIPT_DIR}/com.torrentcore.service.plist"
-WEBUI_TEMPLATE="${SCRIPT_DIR}/com.torrentcore.webui.plist"
+WEBUI2_TEMPLATE="${SCRIPT_DIR}/com.torrentcore.webui2.plist"
 WEBUI2_APP="${HOME}/Applications/TorrentCore/TorrentCoreWebUI2.app"
 TARGET_DIR="${TORRENTCORE_LAUNCH_AGENT_TARGET_DIR}"
 LOG_DIR="${TORRENTCORE_LAUNCH_AGENT_LOG_DIR}"
 LAUNCHD_DOMAIN="$(tc_launchd_domain)"
 
 service_program_path="$(tc_service_program_path)"
-webui_program_path="$(tc_webui_program_path)"
 webui2_program_path="$(tc_webui2_program_path)"
 service_working_directory="${service_program_path:h}"
-webui_working_directory="${webui_program_path:h}"
 webui2_working_directory="${webui2_program_path:h}"
 service_target_plist="${TARGET_DIR}/${TORRENTCORE_SERVICE_LAUNCH_LABEL}.plist"
-webui_target_plist="${TARGET_DIR}/${TORRENTCORE_WEBUI_LAUNCH_LABEL}.plist"
+# The legacy Blazor WebUI is retired; "all" removes its LaunchAgent when one is still installed.
+legacy_webui_label="com.torrentcore.webui"
+legacy_webui_target_plist="${TARGET_DIR}/${legacy_webui_label}.plist"
 webui2_target_plist="${TARGET_DIR}/${TORRENTCORE_WEBUI2_LAUNCH_LABEL}.plist"
 
 usage() {
   cat <<'EOF'
 Usage:
-  install-launch-agents.zsh [all|service|webui|webui2]
+  install-launch-agents.zsh [all|service|webui2]
 EOF
 }
 
@@ -40,9 +40,6 @@ normalize_target() {
       ;;
     service|torrentcore.service)
       echo "service"
-      ;;
-    webui|torrentcore.webui|web)
-      echo "webui"
       ;;
     webui2|torrentcore.webui2|web2)
       echo "webui2"
@@ -64,15 +61,11 @@ xml_escape() {
 render_env_block() {
   local app_kind="$1"
   local service_urls_escaped
-  local webui_urls_escaped
   local webui2_urls_escaped
-  local webui_service_base_url_escaped
   local aspnet_env_escaped
 
   service_urls_escaped="$(xml_escape "${TORRENTCORE_SERVICE_URLS}")"
-  webui_urls_escaped="$(xml_escape "${TORRENTCORE_WEBUI_URLS}")"
   webui2_urls_escaped="$(xml_escape "${TORRENTCORE_WEBUI2_URLS}")"
-  webui_service_base_url_escaped="$(xml_escape "${TORRENTCORE_WEBUI_SERVICE_BASE_URL}")"
   aspnet_env_escaped="$(xml_escape "${TORRENTCORE_ASPNETCORE_ENVIRONMENT}")"
 
   if [[ "${app_kind}" == "service" ]]; then
@@ -87,26 +80,12 @@ EOF
     return
   fi
 
-  if [[ "${app_kind}" == "webui2" ]]; then
-    cat <<EOF
-        <dict>
-            <key>ASPNETCORE_ENVIRONMENT</key>
-            <string>${aspnet_env_escaped}</string>
-            <key>ASPNETCORE_URLS</key>
-            <string>${webui2_urls_escaped}</string>
-        </dict>
-EOF
-    return
-  fi
-
   cat <<EOF
         <dict>
             <key>ASPNETCORE_ENVIRONMENT</key>
             <string>${aspnet_env_escaped}</string>
             <key>ASPNETCORE_URLS</key>
-            <string>${webui_urls_escaped}</string>
-            <key>TorrentCoreService__BaseUrl</key>
-            <string>${webui_service_base_url_escaped}</string>
+            <string>${webui2_urls_escaped}</string>
         </dict>
 EOF
 }
@@ -150,6 +129,16 @@ bootstrap_agent() {
   launchctl kickstart -k "${LAUNCHD_DOMAIN}/${label}"
 }
 
+retire_legacy_webui_agent() {
+  if [[ ! -e "${legacy_webui_target_plist}" ]] && ! launchctl print "${LAUNCHD_DOMAIN}/${legacy_webui_label}" >/dev/null 2>&1; then
+    return 0
+  fi
+
+  launchctl bootout "${LAUNCHD_DOMAIN}/${legacy_webui_label}" 2>/dev/null || true
+  rm -f -- "${legacy_webui_target_plist}"
+  print -- "Removed retired ${legacy_webui_label} LaunchAgent"
+}
+
 install_managed_bundle() {
   local bundle="$1"
   local installer="${bundle}/Contents/Resources/Deployment/install.zsh"
@@ -167,7 +156,7 @@ target="$(normalize_target "${target}")" || {
 }
 
 tc_require_file "${SERVICE_TEMPLATE}"
-tc_require_file "${WEBUI_TEMPLATE}"
+tc_require_file "${WEBUI2_TEMPLATE}"
 tc_require_command plutil
 
 mkdir -p "${TARGET_DIR}" "${LOG_DIR}"
@@ -198,30 +187,8 @@ if [[ "${target}" == "all" || "${target}" == "service" ]]; then
   fi
 fi
 
-if [[ "${target}" == "all" || "${target}" == "webui" ]]; then
-  if [[ "${webui_program_path}" == *.app/Contents/MacOS/* ]]; then
-    install_managed_bundle "${webui_program_path:h:h:h}"
-  else
-  if [[ ! -x "${webui_program_path}" ]]; then
-    tc_log_error "TorrentCore.WebUI executable not found or not executable: ${webui_program_path}"
-    exit 1
-  fi
-
-  render_plist \
-    "${WEBUI_TEMPLATE}" \
-    "${webui_target_plist}" \
-    "${TORRENTCORE_WEBUI_LAUNCH_LABEL}" \
-    "${webui_program_path}" \
-    "${webui_working_directory}" \
-    "${LOG_DIR}/TorrentCore.WebUI.launchd.out.log" \
-    "${LOG_DIR}/TorrentCore.WebUI.launchd.err.log" \
-    "webui"
-
-  plutil -lint "${webui_target_plist}" >/dev/null
-  bootstrap_agent "${webui_target_plist}" "${TORRENTCORE_WEBUI_LAUNCH_LABEL}"
-  print -- "Installed ${TORRENTCORE_WEBUI_LAUNCH_LABEL}"
-  print -- "WebUI plist: ${webui_target_plist}"
-  fi
+if [[ "${target}" == "all" ]]; then
+  retire_legacy_webui_agent
 fi
 
 if [[ "${target}" == "webui2" || ( "${target}" == "all" && ( -d "${WEBUI2_APP}" || -x "${webui2_program_path}" ) ) ]]; then
@@ -234,7 +201,7 @@ if [[ "${target}" == "webui2" || ( "${target}" == "all" && ( -d "${WEBUI2_APP}" 
     fi
 
     render_plist \
-      "${WEBUI_TEMPLATE}" \
+      "${WEBUI2_TEMPLATE}" \
       "${webui2_target_plist}" \
       "${TORRENTCORE_WEBUI2_LAUNCH_LABEL}" \
       "${webui2_program_path}" \

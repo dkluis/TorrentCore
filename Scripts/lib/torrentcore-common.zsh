@@ -20,14 +20,11 @@ fi
 : "${TORRENTCORE_PUBLISH_SELF_CONTAINED:=false}"
 : "${TORRENTCORE_ASPNETCORE_ENVIRONMENT:=Production}"
 : "${TORRENTCORE_SERVICE_URLS:=http://127.0.0.1:7033}"
-: "${TORRENTCORE_WEBUI_URLS:=http://127.0.0.1:7053}"
 : "${TORRENTCORE_WEBUI2_URLS:=http://0.0.0.0:7510}"
-: "${TORRENTCORE_WEBUI_SERVICE_BASE_URL:=http://127.0.0.1:7033/}"
 : "${TORRENTCORE_ARTIFACT_SEGMENT:=intel}"
 : "${TORRENTCORE_LAUNCH_AGENT_TARGET_DIR:=${HOME}/Library/LaunchAgents}"
 : "${TORRENTCORE_LAUNCH_AGENT_LOG_DIR:=${TORRENTCORE_BASE_DIR}/Logs}"
 : "${TORRENTCORE_SERVICE_LAUNCH_LABEL:=com.torrentcore.service}"
-: "${TORRENTCORE_WEBUI_LAUNCH_LABEL:=com.torrentcore.webui}"
 : "${TORRENTCORE_WEBUI2_LAUNCH_LABEL:=com.torrentcore.webui2}"
 
 tc_timestamp() {
@@ -94,18 +91,7 @@ tc_log_service_runtime_configuration() {
   tc_log_info "TorrentCore.Service binding URLs: ${TORRENTCORE_SERVICE_URLS}"
 
   if tc_is_loopback_url "${TORRENTCORE_SERVICE_URLS}"; then
-    tc_log_info "TorrentCore.Service is bound to loopback only. Remote API and remote Avalonia access are disabled."
-  fi
-}
-
-tc_log_webui_runtime_configuration() {
-  tc_log_runtime_override_status "TorrentCore.WebUI"
-  tc_log_info "TorrentCore.WebUI binding URLs: ${TORRENTCORE_WEBUI_URLS}"
-  tc_log_info "TorrentCore.WebUI service base URL: ${TORRENTCORE_WEBUI_SERVICE_BASE_URL}"
-
-  if tc_is_loopback_url "${TORRENTCORE_WEBUI_URLS}"; then
-    tc_log_warn "TorrentCore.WebUI is bound to loopback only. Other machines will not be able to open the Web UI."
-    tc_log_warn "For LAN browser access, set TORRENTCORE_WEBUI_URLS=http://0.0.0.0:7053 in torrentcore.env and restart the Web UI."
+    tc_log_info "TorrentCore.Service is bound to loopback only. Remote API and Native client access are disabled."
   fi
 }
 
@@ -120,15 +106,6 @@ tc_service_program_path() {
     return
   fi
   print -- "${TORRENTCORE_BASE_DIR}/Service/TorrentCoreService"
-}
-
-tc_webui_program_path() {
-  local managed="${HOME}/Applications/TorrentCore/TorrentCoreWebUI.app/Contents/MacOS/TorrentCoreWebUI"
-  if [[ -x "${managed}" ]]; then
-    print -- "${managed}"
-    return
-  fi
-  print -- "${TORRENTCORE_BASE_DIR}/WebUI/TorrentCore.WebUI"
 }
 
 tc_webui2_program_path() {

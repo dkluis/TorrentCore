@@ -75,7 +75,7 @@ existing installation does not change torrent processing until an operator enabl
 The native macOS **VPN Egress → VPN Recovery** section starts with **ExpressVPN** and **PIA** switches.
 Exactly one is selected; selecting either deselects the other. Provider selection does not connect or disconnect a VPN.
 Existing installations default to ExpressVPN and preserve their recovery mode and delays. The native client manages
-provider selection; the WebUI has no provider selector. Its existing ExpressVPN-labelled settings still edit the shared
+provider selection; WebUI2 has no provider selector. Its existing ExpressVPN-labelled settings still edit the shared
 recovery policy and delays, and an older client's save does not change the selected provider.
 
 Automatic recovery is disabled by default and is effective only when VPN egress validation is enabled on a macOS
@@ -147,13 +147,13 @@ recovery message.
 The current address is present only after a validated or direct-ISP result. Disabling validation clears the live check,
 success, retry, address, and failure values without deleting historical logs.
 
-The native macOS and WebUI Dashboards present the operator-facing status and configured intervals. Technical failure
+The native macOS and WebUI2 Dashboards present the operator-facing status and configured intervals. Technical failure
 text stays in host status and DB logs. Their Torrents and History pages block page actions while leaving Refresh
 available whenever the Service explicitly reports `torrentProcessingAvailable == false`. A missing value does not
 block either page.
 
 The shared VPN policy values are editable through the runtime-settings API and both operator Settings screens;
-provider selection is available in the native macOS screen. The WebUI applies the same limits described above, saves the VPN group independently, and reconciles the form with the
+provider selection is available in the native macOS screen. WebUI2 applies the same limits described above, saves the VPN group independently, and reconciles the form with the
 effective values returned by the Service.
 
 ## Performance Timing Summaries
@@ -403,7 +403,7 @@ Both operator Settings screens expose three separately confirmed Service mainten
 
 The initial dates are UI conveniences rather than persisted settings. A date is required and cannot be in the future.
 Log and history cleanup preserve rows associated with live torrent ids. Orphan cleanup preserves Service-level logs
-and logs for live torrents. The WebUI also retains the existing orphan-log action on the Logs page.
+and logs for live torrents.
 
 ## Completion Callback Settings
 
@@ -511,7 +511,7 @@ existing persistent activity log. Optional successful-read Debug records follow 
 
 Native identity is **1.1.0 build 18**. The service API stays **v1**, with additive history evidence/query fields. The existing
 history column is read without changing its coordinator-owned writes; there is no new SQLite migration or retention
-change. TorrentCore legacy WebUI receives no Slice 6 UI changes; its retirement is a separate later decision.
+change. The legacy WebUI received no Slice 6 UI changes and has since been retired.
 
 History evidence is opt-in with `includePayloadRejection=true` on list, detail, and filter-options reads. Updated
 Native/WebUI2 clients request it explicitly. Without that flag, the additional JSON members are omitted entirely;

@@ -46,7 +46,7 @@ field continue to display `--` and remain connectable.
 The signed, notarized, and stapled build 10 DMG was accepted by Apple on August 5, 2026 and passed the release
 workflow's app and DMG signature, stapler-ticket, disk-image, Gatekeeper, and checksum checks.
 
-`TorrentCore.WebUI` remains the supported operator UI.
+`TorrentCore.WebUI2` is the browser operator UI; the legacy `TorrentCore.WebUI` is retired.
 
 ## Targets
 
@@ -280,6 +280,6 @@ uninstall procedures are documented in [deployment.md](../../docs/deployment.md#
 
 Initial clients connect over HTTP only inside a trusted LAN or a VPN that routes onto the LAN. Direct public-internet
 access is outside scope. Both apps declare local-network use and narrowly allow local HTTP through
-`NSAllowsLocalNetworking`. The WebUI remains deployed for Windows clients and recovery access.
+`NSAllowsLocalNetworking`. WebUI2 remains deployed for Windows clients and recovery access.
 
 See [the development plan](../../docs/native-apple-client-development-plan.md).

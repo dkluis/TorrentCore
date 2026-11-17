@@ -19,7 +19,7 @@ public sealed class FakeTorrentRuntimeService(ITorrentStateStore torrentStateSto
     ITorrentCompletionFinalizationChecker finalizationChecker,
     ITorrentHistoryService torrentHistoryService,
     ServiceInstanceContext serviceInstanceContext, IOptions<TorrentCoreServiceOptions> serviceOptions,
-    IRuntimeSettingsService runtimeSettingsService, ILogger<FakeTorrentRuntimeService> logger) : BackgroundService
+    IRuntimeSettingsService runtimeSettingsService) : BackgroundService
 {
     private readonly TorrentCoreServiceOptions _serviceOptions = serviceOptions.Value;
 
@@ -44,8 +44,6 @@ public sealed class FakeTorrentRuntimeService(ITorrentStateStore torrentStateSto
             }
             catch (Exception exception)
             {
-                logger.LogError(exception, "Fake torrent runtime tick failed.");
-
                 await activityLogService.TryWriteActivityLogAsync(
                     new ActivityLogWriteRequest
                     {

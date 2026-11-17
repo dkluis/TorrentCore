@@ -5,12 +5,11 @@ namespace TorrentCore.Service.Tests;
 
 public sealed class ProductionLoggingConfigurationTests
 {
-    [Theory]
-    [InlineData("src/TorrentCore.ServiceHost/appsettings.json")]
-    [InlineData("src/TorrentCore.WebUI/appsettings.json")]
-    public void ProductionHost_UsesWarningConsoleBaselineWithUtcTimestamps(string relativePath)
+    [Fact]
+    public void ProductionHost_UsesWarningConsoleBaselineWithUtcTimestamps()
     {
-        using var document = JsonDocument.Parse(File.ReadAllText(GetRepositoryPath(relativePath)));
+        using var document =
+                JsonDocument.Parse(File.ReadAllText(GetRepositoryPath("src/TorrentCore.ServiceHost/appsettings.json")));
         var logging = document.RootElement.GetProperty("Logging");
 
         Assert.Equal("Warning", logging.GetProperty("LogLevel").GetProperty("Default").GetString());
@@ -24,12 +23,12 @@ public sealed class ProductionLoggingConfigurationTests
         Assert.True(formatterOptions.GetProperty("UseUtcTimestamp").GetBoolean());
     }
 
-    [Theory]
-    [InlineData("src/TorrentCore.ServiceHost/appsettings.Development.json")]
-    [InlineData("src/TorrentCore.WebUI/appsettings.Development.json")]
-    public void DevelopmentHost_RetainsInformationConsoleBaseline(string relativePath)
+    [Fact]
+    public void DevelopmentHost_RetainsInformationConsoleBaseline()
     {
-        using var document = JsonDocument.Parse(File.ReadAllText(GetRepositoryPath(relativePath)));
+        using var document = JsonDocument.Parse(
+            File.ReadAllText(GetRepositoryPath("src/TorrentCore.ServiceHost/appsettings.Development.json"))
+        );
 
         Assert.Equal(
             "Information",
@@ -61,6 +60,23 @@ public sealed class ProductionLoggingConfigurationTests
         Assert.Contains("IsTerminating=True", marker, StringComparison.Ordinal);
         Assert.Contains("ExceptionType=System.InvalidOperationException", marker, StringComparison.Ordinal);
         Assert.Contains("Message=peer exchange failed", marker, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ApplicationSource_DoesNotUseILogger()
+    {
+        // Operator-visible logging goes through IActivityLogService. ILogger output never reaches the Logs view.
+        var sourceRoot = GetRepositoryPath("src");
+        var offenders = Directory.EnumerateFiles(sourceRoot, "*.*", SearchOption.AllDirectories)
+                                 .Where(path => path.EndsWith(".cs", StringComparison.Ordinal) ||
+                                                path.EndsWith(".razor", StringComparison.Ordinal))
+                                 .Where(path => !path.Contains($"{Path.DirectorySeparatorChar}bin{Path.DirectorySeparatorChar}") &&
+                                                !path.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}"))
+                                 .Where(path => File.ReadAllText(path).Contains("ILogger", StringComparison.Ordinal))
+                                 .Select(path => Path.GetRelativePath(sourceRoot, path))
+                                 .ToArray();
+
+        Assert.Empty(offenders);
     }
 
     private static string GetRepositoryPath(string relativePath)

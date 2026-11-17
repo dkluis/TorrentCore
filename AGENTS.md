@@ -20,13 +20,13 @@ Do not treat `docs/archive/` as active requirements unless the current code or a
 
 ## Repo Rules
 
-- Operator UIs: Native macOS, existing `TorrentCore.WebUI`, and desktop-only `TorrentCore.WebUI2` running alongside it until operator acceptance
+- Operator UIs: Native macOS and desktop-only `TorrentCore.WebUI2`; the legacy `TorrentCore.WebUI` is retired
 - WebUI2 follows Native functionality and TVMaze WebUI-2 browser table/overlay patterns; it uses the existing service API
-- Do not reintroduce `TorrentCore.Web` or `TorrentCore.Avalonia`
+- Do not reintroduce `TorrentCore.Web`, `TorrentCore.Avalonia`, or `TorrentCore.WebUI`
 - Use the existing project architecture, libraries, and patterns
 - Include complete error handling
 - Use async APIs for I/O
-- Do not introduce `ILogger`
+- Never use `ILogger`; a source test enforces this
 - Log through the existing logs persistence path and helper/service
 - Do not change public APIs without updating callers and tests
 - Do not add new dependencies without a clear reason
@@ -46,9 +46,6 @@ Do not treat `docs/archive/` as active requirements unless the current code or a
 - Run macOS DMG security validation outside the filesystem sandbox. Sandboxed `codesign`, `xcrun stapler`, and
   `spctl` checks can falsely report an invalid signature, unavailable signing authority, or a nonexistent DMG even
   when the same artifact passes outside the sandbox. Treat the outside-sandbox release verification as authoritative.
-- Do not create or deploy another Tom Service/WebUI package until machine-local
-  `WebUI/Config/service-connection.json` is excluded from release payloads and the target WebUI connection setting is
-  preserved across directory replacement. Existing packages overwrite Tom's endpoint with Dick's saved endpoint.
 - When `functions.exec` is available, batch independent read-only or diagnostic tool calls within the same bounded
   stage into one `functions.exec` call. Use `await Promise.allSettled([...])` when individual calls may fail or their
   partial results remain useful, and inspect every settled result. Use `await Promise.all([...])` only when every result

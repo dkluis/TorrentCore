@@ -10,7 +10,7 @@ These instructions apply to the native Apple clients under `clients/apple/`.
   and filesystem policy.
 - Apple clients communicate only through TorrentCore HTTP contracts.
 - Apple clients never read TorrentCore SQLite files or inspect download paths to infer service state.
-- `TorrentCore.WebUI` remains supported for Windows and fallback administration.
+- `TorrentCore.WebUI2` is the browser UI for Windows and fallback administration; the legacy `TorrentCore.WebUI` is retired.
 
 ## Platforms And Targets
 

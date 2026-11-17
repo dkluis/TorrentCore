@@ -16,28 +16,25 @@ LAUNCHD_DOMAIN="$(tc_launchd_domain)"
 typeset -A LABELS
 LABELS=(
   service "${TORRENTCORE_SERVICE_LAUNCH_LABEL}"
-  webui "${TORRENTCORE_WEBUI_LAUNCH_LABEL}"
   webui2 "${TORRENTCORE_WEBUI2_LAUNCH_LABEL}"
 )
 
 typeset -A DISPLAY_NAMES
 DISPLAY_NAMES=(
   service "TorrentCore.Service"
-  webui "TorrentCore.WebUI"
   webui2 "TorrentCore.WebUI2"
 )
 
 typeset -A PLISTS
 PLISTS=(
   service "${TARGET_DIR}/${TORRENTCORE_SERVICE_LAUNCH_LABEL}.plist"
-  webui "${TARGET_DIR}/${TORRENTCORE_WEBUI_LAUNCH_LABEL}.plist"
   webui2 "${TARGET_DIR}/${TORRENTCORE_WEBUI2_LAUNCH_LABEL}.plist"
 )
 
 usage() {
   cat <<'EOF'
 Usage:
-  ManageTorrentCoreLaunchAgents.zsh <start|stop|restart> <all|service|webui|webui2>
+  ManageTorrentCoreLaunchAgents.zsh <start|stop|restart> <all|service|webui2>
 EOF
 }
 
@@ -61,9 +58,6 @@ normalize_target() {
       ;;
     service|torrentcore.service)
       echo "service"
-      ;;
-    webui|torrentcore.webui|web)
-      echo "webui"
       ;;
     webui2|torrentcore.webui2|web2)
       echo "webui2"
@@ -198,20 +192,20 @@ if [[ "$target" == "all" ]]; then
   case "$action" in
     stop)
       if [[ "$has_webui2" == true ]]; then
-        service_keys=(webui2 webui service)
+        service_keys=(webui2 service)
       else
-        service_keys=(webui service)
+        service_keys=(service)
       fi
       ;;
     start|restart)
       if [[ "$has_webui2" == true ]]; then
-        service_keys=(service webui webui2)
+        service_keys=(service webui2)
       else
-        service_keys=(service webui)
+        service_keys=(service)
       fi
       ;;
     *)
-      service_keys=(service webui)
+      service_keys=(service)
       ;;
   esac
 else

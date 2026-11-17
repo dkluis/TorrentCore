@@ -1,12 +1,11 @@
 namespace TorrentCore.Service.Configuration;
 
-public sealed class TorrentCategoryInitializationService(ITorrentCategoryService torrentCategoryService,
-    ILogger<TorrentCategoryInitializationService>                                logger) : IHostedService
+public sealed class TorrentCategoryInitializationService(ITorrentCategoryService torrentCategoryService)
+    : IHostedService
 {
     public async Task StartAsync(CancellationToken cancellationToken)
     {
         await torrentCategoryService.EnsureDefaultCategoriesAsync(cancellationToken);
-        logger.LogInformation("TorrentCore default categories are initialized.");
     }
 
     public Task StopAsync(CancellationToken cancellationToken) { return Task.CompletedTask; }

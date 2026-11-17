@@ -7,32 +7,32 @@ TorrentCore is currently deployed on macOS through per-user `LaunchAgents`.
 Managed components:
 
 - `TorrentCoreService`
-- `TorrentCore.WebUI`
-- `TorrentCore.WebUI2` (parallel desktop browser UI)
+- `TorrentCore.WebUI2` (desktop browser UI)
 
-Managed-app packaging identity: `0.8.0`, build `15`. Native macOS Release target identity: `1.1.0`, build `18`.
+The legacy Blazor `TorrentCore.WebUI` is retired. Its source, app bundle, deploy scripts, and LaunchAgent template
+have been removed. The managed installer and `install-launch-agents.zsh all` remove a remaining `com.torrentcore.webui`
+LaunchAgent; see [Legacy WebUI Retirement](#legacy-webui-retirement).
+
+Managed-app packaging identity: `1.0.0`, build `16` (first release without the legacy WebUI). Native macOS Release target identity: `1.1.0`, build `18`.
 
 Launch agent labels:
 
 - `com.torrentcore.service`
-- `com.torrentcore.webui`
 - `com.torrentcore.webui2`
 
 Installed plists:
 
 - `~/Library/LaunchAgents/com.torrentcore.service.plist`
-- `~/Library/LaunchAgents/com.torrentcore.webui.plist`
 - `~/Library/LaunchAgents/com.torrentcore.webui2.plist`
 
 Managed app launchers:
 
 - `~/Applications/TorrentCore/TorrentCoreService.app/Contents/MacOS/TorrentCoreService`
-- `~/Applications/TorrentCore/TorrentCoreWebUI.app/Contents/MacOS/TorrentCoreWebUI`
 - `~/Applications/TorrentCore/TorrentCoreWebUI2.app/Contents/MacOS/TorrentCoreWebUI2`
 
 The immutable framework-dependent runtimes live inside those bundles. Mutable configuration and state remain under
-`~/TorrentCore/Service`, `~/TorrentCore/WebUI`, and `~/TorrentCore/WebUI2`; retained legacy runtime files in the first
-two directories are inactive after app cutover. WebUI2 stores browser connection profiles under
+`~/TorrentCore/Service` and `~/TorrentCore/WebUI2`; retained legacy runtime files in `Service` are inactive after app
+cutover. WebUI2 stores browser connection profiles under
 `~/TorrentCore/WebUI2/Config/browser-connections/`; deployments preserve that entire directory and an
 existing `~/TorrentCore/WebUI2/appsettings.json` byte-for-byte. Recovery restores their backed-up state.
 
@@ -42,11 +42,6 @@ existing `~/TorrentCore/WebUI2/appsettings.json` byte-for-byte. Recovery restore
 ~/TorrentCore/
 ├── Service/
 │   ├── appsettings.json
-│   └── version.json
-├── WebUI/
-│   ├── appsettings.json
-│   ├── Config/
-│   │   └── service-connection.json   # optional machine-local override
 │   └── version.json
 ├── WebUI2/
 │   ├── appsettings.json
@@ -67,11 +62,9 @@ Run from the repo root on a machine that has the repo, `dotnet`, `rsync`, and ac
 
 ```bash
 ./Scripts/deploy-service-intel.zsh
-./Scripts/deploy-webui-intel.zsh
 ./Scripts/deploy-all-intel.zsh
 
 ./Scripts/deploy-service-arm.zsh
-./Scripts/deploy-webui-arm.zsh
 ./Scripts/deploy-all-arm.zsh
 ```
 
@@ -81,11 +74,11 @@ Rules:
 - runtime scripts should be executed on the machine actually hosting TorrentCore
 - `--restart` is only valid when the deploy command runs on the same host as the runtime
 
-The Test environment uses `deploy-all-intel.zsh` to publish and copy Service, the existing WebUI, and WebUI2 for
-`osx-x64`. WebUI2 is copied to the target `WebUI2` directory; its `Config` directory and existing `appsettings*.json`
-are preserved. New settings files are supplied only when absent. With `--restart` on the Test host, the existing
-install-and-restart sequence also includes `com.torrentcore.webui2`, using the flat `WebUI2/TorrentCore.WebUI2`
-executable and port `7510` unless overridden in `torrentcore.env`. This does not add Intel support to the combined DMG.
+The Test environment uses `deploy-all-intel.zsh` to publish and copy Service and WebUI2 for `osx-x64`. WebUI2 is copied to the target `WebUI2` directory; its `Config` directory and existing `appsettings*.json`
+are preserved. New settings files are supplied only when absent. With `--restart` on the Test host, the
+install-and-restart sequence includes `com.torrentcore.webui2`, using the flat `WebUI2/TorrentCore.WebUI2`
+executable and port `7510` unless overridden in `torrentcore.env`. This does not add Intel support to the combined DMG. `deploy-all-arm.zsh` publishes only the Service; Arm64 hosts
+receive WebUI2 through the combined DMG.
 
 Platform defaults:
 
@@ -96,40 +89,25 @@ Platform defaults:
 
 ## Direct-Distribution Service DMG
 
-The Service/WebUI deployment DMG remains framework-dependent and preserves the current per-user layout. Release
+The Service/WebUI2 deployment DMG remains framework-dependent and preserves the current per-user layout. Release
 construction Developer ID-signs both .NET apphosts with Hardened Runtime, a secure timestamp, and the required JIT
 entitlement. The apphosts also receive the library-validation exception required for Developer ID-signed executables to
 load Microsoft's separately signed shared .NET runtime. Native Mach-O dependencies such as `libe_sqlite3.dylib` are
 signed separately before the final DMG is signed, notarized, stapled, and verified. This does not make the deployment
 self-contained and does not change the target directory layout or LaunchAgent commands.
 
-The signed deployment payload keeps `Service/TorrentCoreService` and `WebUI/TorrentCore.WebUI` as the public
-LaunchAgent paths. Each path now contains a component-specific native supervisor launcher with a unique Mach-O UUID;
+The flat signed deployment payload keeps `Service/TorrentCoreService` as the public LaunchAgent path. Each path now contains a component-specific native supervisor launcher with a unique Mach-O UUID;
 the original framework-dependent apphost remains beside it with an `.apphost` suffix and retains the required .NET
 entitlements. The launchers forward termination signals and return the helpers' exit status without changing working
 directories or configuration lookup.
 
 `api/host/status` identifies a Service build with both `serviceVersion` and optional `serviceBuild`. The build value is
-the full Git commit embedded in the Service assembly. The WebUI and native macOS dashboard show its first 12 characters
+the full Git commit embedded in the Service assembly. WebUI2 and the native macOS dashboard show its first 12 characters
 so an operator can correlate the active process with the deployment snapshot's `release.gitSha`.
-
-The Dick `torrentcore.2026.08.05.Dick.MetadataAdmissionRecovery` Intel deployment DMG was accepted and stapled on
-August 5, 2026 under notarization submission `b4404683-2c07-4939-abe7-63c627ac886f`. Its SHA-256 checksum is
-`a8c8b6be577efa5ab3c2dbc3f0972cc97686f77b7638206121d2463a6704e5f1`. The final copied artifact passed code-signature,
-stapler-ticket, disk-image, Gatekeeper, full internal-checksum, distinct-main-UUID, and helper-entitlement verification.
-
-The 0.5.1 Dick `torrentcore.2026.08.05.Dick.ConnectionLeakHotfix` Intel deployment DMG was accepted and stapled on
-August 5, 2026 under notarization submission `ca9d691f-dcf4-40ff-b573-2577f35ace86`. Its SHA-256 checksum is
-`cf4d0d59a9e9a48b7234cd3213942837b2dae49f8694f7a25f42c45d45fe0502`. The final copied artifact passed the same
-signature, stapler-ticket, disk-image, Gatekeeper, internal-checksum, distinct-main-UUID, and entitlement verification.
 
 The direct-email acceptance path must retain macOS quarantine. On the target Mac, mount the attachment and complete the
 normal Terminal-based `plan`, `dry-run`, `apply`, and `verify` sequence without clearing extended attributes. The Tom
 manifest keeps the former xattr compatibility policy disabled while this release workflow is proven.
-
-`Config/service-connection.json` is machine-local state. WebUI publish, bundle, and DMG construction exclude it, and
-the combined deployer verifies that an existing target file is unchanged byte-for-byte. A fresh target receives no
-connection override and continues to use the established Service endpoint fallback.
 
 ## Arm64 Service App Bundle
 
@@ -166,30 +144,13 @@ The signed verifier checks the complete nested code tree, Team ID, Hardened Runt
 runtime entitlements, native dependencies, architecture, bundle metadata, launcher/helper UUID separation, and absence
 of mutable TorrentCore data. Run signing verification outside the filesystem sandbox as required by repository policy.
 
-## Arm64 WebUI App Bundle
-
-`Scripts/WebUIApp/build-macos-webui-app.zsh` publishes and packages the background-only Arm64
-`TorrentCoreWebUI.app`. Its runtime and bundled static assets live under `Contents/Resources/Runtime`, immutable
-configuration defaults under `Contents/Resources/Defaults`, and LaunchAgent installation resources under
-`Contents/Resources/Deployment`. The launcher uses `~/TorrentCore/WebUI` as the external working/configuration
-directory. `Program.cs` resolves `wwwroot` from the bundled runtime so static files do not depend on that external
-directory.
-
-The bundle identity is `com.conadv.torrentcore.webui`; the existing LaunchAgent label remains
-`com.torrentcore.webui`. The installer retains `TORRENTCORE_WEBUI_URLS`, `TORRENTCORE_WEBUI_SERVICE_BASE_URL`, and the
-optional saved Service Connection override. The static-assets verifier launches the bundle with an empty temporary
-working directory and compares a served fingerprinted CSS route byte-for-byte with the bundled source.
-
-The WebUI builder also permits the normal ARM restore during `dotnet publish`, matching the existing WebUI2 builder.
-The combined release command therefore prepares each managed app's required restore assets automatically.
-
-## Combined Service/WebUI And Native-UI DMG
+## Combined Service/WebUI2 And Native-UI DMG
 
 Tom's installation target is **toms-mac-mini-1**, following the operator's 2026-11-05 single-system decision.
 The VM is deprecated; future Tom package metadata and runbooks name the mini. TVMaze, Transmission, TorrentCore,
 and SafariAcquisitionAgent will all run there, with VolumeMountMonitor remaining disabled in TVMaze's configuration.
 This target update does not migrate an installed system. During the operator-controlled move, preserve TorrentCore's
-database/runtime state, download paths, `torrentcore.env`, WebUI connection override, and WebUI2 connection profiles;
+database/runtime state, download paths, `torrentcore.env`, and WebUI2 connection profiles;
 reconcile completion callbacks and service endpoints with the mini. Existing VM records remain historical evidence,
 not installation proof for the mini. Current package commands and their approval/order requirements are unchanged.
 
@@ -198,7 +159,7 @@ TVMaze repository and require no machine `live.json` manifest. Generation requir
 `Tom`, or `Shared`) and a CPU choice. Dick and Tom retain installation-specific artifact names. Shared packages are
 reusable and omit the installation segment from the artifact name. No hostname catalog is packaged: installation paths
 come from the current user's home, and apply requires the existing `~/TorrentCore` and `~/TorrentCore/Service` structure. New releases contain
-the Service, WebUI, and WebUI2 payloads under `payload/osx-arm64`, the signed native UI at the mounted root as `TorrentCore.app`,
+the Service and WebUI2 payloads under `payload/osx-arm64`, the signed native UI at the mounted root as `TorrentCore.app`,
 and an `Applications` link to `/Applications`. The deployer refuses non-Arm64 hosts and never installs or controls the
 native UI.
 
@@ -207,7 +168,7 @@ Artifacts follow the established naming convention, for example
 `TorrentCore-torrentcore.2026.08.14.deploy-patches` for Shared. A release is always staged first as a complete
 directory under `Deployments/TorrentCore-Deployments/<installation>`. The staged directory contains `README.md`,
 `README.pdf`, `Runbook.md`, `Runbook.pdf`, `plan.zsh`, `dry-run.zsh`, `backup.zsh`, `apply.zsh`, `verify.zsh`,
-`release.json`, the three managed app payloads, package-root `RuntimeScripts/` helpers, and the native UI app. A stage-only command retains it for inspection.
+`release.json`, both managed app payloads, package-root `RuntimeScripts/` helpers, and the native UI app. A stage-only command retains it for inspection.
 
 From clean committed source, stage the release package first:
 
@@ -250,48 +211,19 @@ Gatekeeper, stapler-ticket, disk-image, checksum, and architecture verification 
 The package `release.json` records all managed-app checksums, the short change description, and the manual
 `/Applications/TorrentCore.app` target.
 
-The combined-package tooling retains managed-app version `0.8.0`, build `15` for `TorrentCoreService.app`,
-`TorrentCoreWebUI.app`, and `TorrentCoreWebUI2.app`. Native `TorrentCore.app` uses its own explicit Release
+The combined-package tooling sets managed-app version `1.0.0`, build `16` for `TorrentCoreService.app` and
+`TorrentCoreWebUI2.app`. Native `TorrentCore.app` uses its own explicit Release
 `MARKETING_VERSION` and `CURRENT_PROJECT_VERSION` from the `TorrentCoreMac` Xcode target (currently `1.1.0`, build `18`).
 Staging stops if those values cannot be read or validated; it never substitutes the managed-app identity.
 The Native builder, package `nativeUi` metadata, and generated README all use that Native identity.
 
-WebUI2 is a third managed app alongside the existing WebUI. The existing WebUI remains on port `7053`; WebUI2 binds to
-LAN port `7510` by default. `TORRENTCORE_WEBUI2_URLS` in the host-local `Scripts/torrentcore.env` can override that binding.
+WebUI2 binds to LAN port `7510` by default. `TORRENTCORE_WEBUI2_URLS` in the host-local `Scripts/torrentcore.env` can override that binding.
 New releases include updated operator helpers under package-root `RuntimeScripts/`, which the managed installer backs up
-and installs without replacing `torrentcore.env`. WebUI2's bundled installer renders its LaunchAgent. Older two-app
-release packages without `managedApps.webUi2` remain valid for standalone rebuild.
+and installs without replacing `torrentcore.env`. WebUI2's bundled installer renders its LaunchAgent. The DMG builder and deployer reject a package that
+still lists `managedApps.webUi` or lacks `managedApps.webUi2`; older packages carry their own older deployer.
 
-The Dick `torrentcore.2026.08.13.Dick.WebUIAlignment` Arm64 release was staged permanently under
-`Deployments/TorrentCore-Deployments/Dick`, reviewed and approved by the operator, and then built from clean commit
-`b43f55545f2e9367af7295ad0700466d13405774`. Apple accepted notarization submission
-`8bd817c5-861a-4c14-9dbc-58304c026461`. The final stapled DMG SHA-256 is
-`7d0e3844988ee1d74dde0e1ce9db7d4d4c668460dc1bd405db191242b756b746`; its signature, stapler ticket, disk-image
-checksum, Gatekeeper assessment, mounted file checksums, required root helpers, all three app signatures, and
-machine-local connection-file exclusion passed outside-sandbox verification.
-
-The Dick `torrentcore.2026.08.19.Dick.QueueControls-Patch` Arm64 release was staged permanently under
-`Deployments/TorrentCore-Deployments/Dick` from queue-controls source commit
-`596ce3e5f94785dcaff0428676c2d5a19482b1ee`. Apple accepted notarization submission
-`dd5a4890-41a3-4040-8426-4fad3de263d6`. The final stapled DMG SHA-256 is
-`4e788c2e9fe6b7e39a875f1036fc3fb9fce8e6cd6b62ca15d9dcbfc9854ed0d9`; mounted layout, package checksums, all app
-signatures, Gatekeeper assessment, and the stapler ticket passed outside-sandbox verification. Deployment and copied
-production-database validation on August 20 confirmed version `0.8.0`/build `14`, schema migration 21, durable queue
-intent, protected priority-attempt rotation and expiry, hold behavior, and enforcement of the combined active-work
-ceiling without download preemption.
-
-The Dick `torrentcore.2026.08.20.Dick.PayloadStaleRotation-Patch` Arm64 release was staged permanently under
-`Deployments/TorrentCore-Deployments/Dick` from clean payload-rotation source commit
-`97d660f9fda486f76bc83fd709583d520ffcfad7`. Apple accepted notarization submission
-`5c1bc95d-a675-4f7e-a8b5-cbb853636e6a`. The final stapled DMG SHA-256 is
-`afa1ea93a07d9845c0eb9830b27cdbfdf1253784ec0d7566b72360b8fc3c651f`; version `0.8.0`/build `15`, schema migration
-22, protected machine-local WebUI connection-file exclusion, all app and DMG signatures, Gatekeeper assessment,
-stapler ticket, and disk-image checksum passed release and independent outside-sandbox verification. This release is
-the deployed payload-stale download rotation cutover, including durable operator diagnostics and settings plus Last
-Updated history filtering. Two copied production-database audits completed Slice 6 on August 20: 21 downloads yielded
-at the configured 45-minute boundary with no rotation failures, six automatic retries later re-entered active work,
-nine downloads completed, metadata and protected-priority rotation continued, the combined ceiling remained enforced,
-and final operator cleanup retained history with zero live torrents.
+Release records (DMG checksums, notarization IDs, and acceptance notes) are kept in
+[archive/deployment-release-history.md](archive/deployment-release-history.md).
 
 From the mounted DMG, begin with:
 
@@ -304,10 +236,10 @@ From the mounted DMG, begin with:
 ```
 
 Plan and dry-run do not write files or deployment state and do not control launchd. `apply.zsh` supplies the required
-confirmation argument. For new releases it verifies all three source apps before stopping anything, creates one
-compressed backup under `~/TorrentCore/.backups`, stages and replaces all three managed apps, preserves the external
-working directories and browser connection profiles, installs their LaunchAgents and operator helpers, and verifies
-Service API health/version plus both WebUI endpoints. VPN Disabled,
+confirmation argument. It verifies both source apps before stopping anything, creates one
+compressed backup under `~/TorrentCore/.backups`, stages and replaces both managed apps, retires any legacy WebUI,
+preserves the external working directories and browser connection profiles, installs their LaunchAgents and operator
+helpers, and verifies Service API health/version, the WebUI2 endpoint, and legacy WebUI removal. VPN Disabled,
 Ready, and Degraded are valid outcomes when API health is successful. Deployment state and history live under
 `~/TorrentCore/DeploymentState`.
 
@@ -316,8 +248,22 @@ After combined verify succeeds, quit an existing TorrentCore UI, drag the mounte
 the Service. This manual drag is the only native UI installation path in the combined DMG. The managed installer does
 not copy, replace, back up, roll back, or verify `/Applications/TorrentCore.app`.
 
-Legacy Service and WebUI runtime files remain in place but inactive after app cutover. The updated
+Legacy flat Service runtime files remain in place but inactive after app cutover. The updated
 `install-launch-agents.zsh` delegates to the bundled app installers when managed apps are present.
+
+## Legacy WebUI Retirement
+
+The legacy Blazor WebUI (`TorrentCoreWebUI.app`, LaunchAgent `com.torrentcore.webui`, port `7053`) is retired in favor of
+WebUI2 and the native macOS app.
+
+- Combined DMG `apply` backs up the legacy app, LaunchAgent, `~/TorrentCore/WebUI`, and the
+  `Scripts/com.torrentcore.webui.plist` helper when present, then stops and removes the LaunchAgent, app, and helper.
+  `verify` fails while the legacy LaunchAgent is installed or loaded.
+- `~/TorrentCore/WebUI` (including any `Config/service-connection.json`) is left in place; delete it manually once
+  the backup is no longer needed.
+- Combined DMG `rollback` restores the legacy app and LaunchAgent from the same backup.
+- On flat-layout hosts, `install-launch-agents.zsh all` boots out and removes a remaining `com.torrentcore.webui`
+  LaunchAgent. Intel `deploy-all-intel.zsh` no longer publishes or syncs `~/TorrentCore/WebUI`.
 
 ## Launch-Agent Management
 
@@ -332,7 +278,6 @@ Install only one:
 
 ```bash
 ./install-launch-agents.zsh service
-./install-launch-agents.zsh webui
 ./install-launch-agents.zsh webui2
 ```
 
@@ -361,8 +306,7 @@ Useful overrides include:
 - `TORRENTCORE_DEPLOY_BASE_ARM`
 - `TORRENTCORE_ASPNETCORE_ENVIRONMENT`
 - `TORRENTCORE_SERVICE_URLS`
-- `TORRENTCORE_WEBUI_URLS`
-- `TORRENTCORE_WEBUI_SERVICE_BASE_URL`
+- `TORRENTCORE_WEBUI2_URLS`
 
 Real deployed hosts should use `torrentcore.env` instead of relying on built-in script defaults.
 
@@ -374,21 +318,21 @@ Rules:
 
 - no public internet exposure
 - no TLS/certificate management in this slice
-- the service API must be reachable from the WebUI host
-- the WebUI may be LAN-exposed
+- the service API must be reachable from the WebUI2 host and native clients
+- WebUI2 may be LAN-exposed
 
 Default ports:
 
 | Component | Default HTTP Port |
 |---|---:|
 | `TorrentCore.Service` | `7033` |
-| `TorrentCore.WebUI` | `7053` |
+| `TorrentCore.WebUI2` | `7510` |
 
 Repo defaults stay on `localhost` for normal development. LAN binding is a deploy-time concern.
 
-## WebUI Service Restart
+## Remote Service Restart
 
-`TorrentCore.WebUI` exposes a `Restart Service` action on the `Service Connection` page.
+WebUI2 (Service Settings) and the native macOS app expose a `Restart Service` action.
 
 Rules:
 
@@ -399,7 +343,7 @@ Rules:
 - a short outage window is expected
 - manual browser refresh may still be needed if reconnect does not settle cleanly
 
-Use the WebUI restart action for normal remote restarts.
+Use that restart action for normal remote restarts.
 Use the local runtime scripts when you need explicit host-side control.
 
 ## Service API And Swagger
@@ -420,11 +364,12 @@ Runtime logs:
 
 - `~/TorrentCore/Logs/TorrentCore.Service.launchd.out.log`
 - `~/TorrentCore/Logs/TorrentCore.Service.launchd.err.log`
-- `~/TorrentCore/Logs/TorrentCore.WebUI.launchd.out.log`
-- `~/TorrentCore/Logs/TorrentCore.WebUI.launchd.err.log`
+- `~/TorrentCore/Logs/TorrentCore.WebUI2.launchd.out.log`
+- `~/TorrentCore/Logs/TorrentCore.WebUI2.launchd.err.log`
 
-Production console logging uses a `Warning` baseline for both hosts, so routine Service information and WebUI HTTP
-client request traces do not flood the launchd files. Development retains an `Information` baseline. Framework console
+Production console logging uses a `Warning` baseline for the Service, so routine framework information does not
+flood the launchd files. TorrentCore code does not use `ILogger`; operator-visible events and failures go to the SQLite
+activity log. Development retains an `Information` baseline. Framework console
 entries include UTC timestamps. The Service also writes a timestamped stderr marker before an unhandled process
 exception terminates it; launchd may append the runtime's untimestamped stack trace immediately afterward.
 These thresholds do not change the Service's persistent SQLite activity-log levels.
@@ -443,24 +388,14 @@ Basic checks:
 ```bash
 ./agentstatus.zsh
 curl http://127.0.0.1:7033/api/health
-curl -I http://127.0.0.1:7053/
+curl -I http://127.0.0.1:7510/
 ```
-
-## Media Payload Slice 6 Source Scope
-
-The changed runtime components are Service, Native macOS 1.1.0 build 18, and WebUI2. Legacy WebUI has no Slice 6 UI
-changes; it is not retired by this release. The managed packaging identity remains 0.8.0 build 15 and the HTTP API
-remains v1. Updated clients opt in to History evidence; old clients retain their previous response shape. No SQLite
-migration or retention change is required. This records source scope only; packaging, installation, and CA-Server UI
-acceptance have not been established. Keep the standard packaging/install workflow and host-local settings preservation.
-See [operator settings](operator-settings.md#inspecting-media-payload-rejections-slice-6) and
-[verification](testing.md#slice-6-history-evidence-verification-2026-10-25).
 
 ## Native macOS App Release
 
-The native app is released separately from the Service and WebUI deployment. It is a direct-download,
+The native app is released separately from the Service and WebUI2 deployment. It is a direct-download,
 Developer ID-signed and Apple-notarized DMG for Apple Silicon Macs running macOS 26 or later. Building or installing
-the app does not deploy, restart, or modify the Service or WebUI.
+the app does not deploy, restart, or modify the Service or WebUI2.
 
 Current source release identity (installed/released versions require separate assessment):
 
@@ -559,7 +494,7 @@ file, or the repository. The command validates the credentials and saves them un
 `TorrentCore-notary`. Do not add `--sync`; release credentials should remain local to the release Mac.
 
 The profile is used only by `notarytool`. It is not embedded in the app, copied into the DMG, deployed to another Mac,
-or available to TorrentCore Service/WebUI.
+or available to TorrentCore Service/WebUI2.
 
 Validate both one-time prerequisites without building:
 
@@ -631,13 +566,13 @@ app settings available for a later reinstall.
 For a complete client-only reset, also use Finder **Go > Go to Folder** to open
 `~/Library/Containers/com.conadv.TorrentCore.mac` and move that exact container to the Trash. This removes native-client
 profiles and preferences. Never remove `~/TorrentCore`, the TorrentCore database, logs, download directories, Service,
-or WebUI as part of native-app uninstall or recovery.
+or WebUI2 as part of native-app uninstall or recovery.
 
 If the native app is unavailable:
 
-- use the existing WebUI at `http://<torrentcore-host>:7053`
+- use WebUI2 at `http://<torrentcore-host>:7510`
 - inspect the Service API at `http://<torrentcore-host>:7033/swagger` inside the trusted LAN/VPN boundary
 - reinstall the current or previous notarized DMG without changing the Service deployment
 
-The Mac app contains no .NET runtime, Service executable, WebUI files, TorrentCore database, or downloaded torrent
+The Mac app contains no .NET runtime, Service executable, WebUI2 files, TorrentCore database, or downloaded torrent
 data.

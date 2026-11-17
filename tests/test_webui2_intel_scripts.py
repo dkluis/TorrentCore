@@ -65,11 +65,10 @@ class IntelWebUI2ScriptTests(unittest.TestCase):
         output = self.root / 'com.torrentcore.webui2.plist'
         program = self.target / 'TorrentCore.WebUI2'
         env = dict(os.environ, TORRENTCORE_SERVICE_URLS='http://127.0.0.1:7033',
-            TORRENTCORE_WEBUI_URLS='http://0.0.0.0:7053', TORRENTCORE_WEBUI2_URLS='http://0.0.0.0:7510',
-            TORRENTCORE_WEBUI_SERVICE_BASE_URL='http://127.0.0.1:7033/', TORRENTCORE_ASPNETCORE_ENVIRONMENT='Test')
+            TORRENTCORE_WEBUI2_URLS='http://0.0.0.0:7510', TORRENTCORE_ASPNETCORE_ENVIRONMENT='Test')
         command = 'set -euo pipefail\n' + '\n'.join(functions)
         command += '\nrender_plist "$1" "$2" com.torrentcore.webui2 "$3" "$4" "$5" "$6" webui2\n'
-        subprocess.run(['zsh', '-c', command, 'test', str(ROOT / 'Scripts/com.torrentcore.webui.plist'),
+        subprocess.run(['zsh', '-c', command, 'test', str(ROOT / 'Scripts/com.torrentcore.webui2.plist'),
             str(output), str(program), str(self.target), str(self.root / 'out.log'), str(self.root / 'err.log')],
             env=env, check=True, capture_output=True, text=True)
         plist = plistlib.loads(output.read_bytes())
@@ -77,6 +76,14 @@ class IntelWebUI2ScriptTests(unittest.TestCase):
         self.assertEqual([str(program)], plist['ProgramArguments'])
         self.assertEqual(str(self.target), plist['WorkingDirectory'])
         self.assertEqual({'ASPNETCORE_ENVIRONMENT': 'Test', 'ASPNETCORE_URLS': 'http://0.0.0.0:7510'}, plist['EnvironmentVariables'])
+
+    def test_operational_scripts_no_longer_manage_legacy_webui(self):
+        for name in ['ManageTorrentCoreLaunchAgents.zsh', 'agentstatus.zsh', 'lib/torrentcore-common.zsh',
+                     'deploy-all-arm.zsh', 'deploy-all-intel.zsh', 'torrentcore.env.example']:
+            text = (ROOT / 'Scripts' / name).read_text()
+            self.assertIsNone(re.search(r'WEBUI_(URLS|LAUNCH_LABEL|SERVICE_BASE_URL)|TorrentCore\.WebUI\b|webui\)', text), name)
+        self.assertFalse((ROOT / 'Scripts/com.torrentcore.webui.plist').exists())
+        self.assertFalse((ROOT / 'Scripts/WebUIApp').exists())
 
 
 if __name__ == '__main__':

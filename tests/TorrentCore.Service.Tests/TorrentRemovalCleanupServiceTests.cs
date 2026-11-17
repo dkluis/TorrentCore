@@ -1,4 +1,3 @@
-using Microsoft.Extensions.Logging.Abstractions;
 using TorrentCore.Core.Diagnostics;
 using TorrentCore.Service.Configuration;
 using TorrentCore.Service.Engine;
@@ -18,7 +17,6 @@ public sealed class TorrentRemovalCleanupServiceTests
         File.WriteAllText(payloadFile, "payload");
 
         var service = new TorrentRemovalCleanupService(
-            NullLogger<TorrentRemovalCleanupService>.Instance,
             new RecordingActivityLogService(),
             new ServiceInstanceContext()
         );

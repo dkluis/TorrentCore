@@ -7,8 +7,8 @@
 - `src/TorrentCore.Core`: service-facing core abstractions
 - `src/TorrentCore.Persistence.Sqlite`: SQLite persistence and migrations
 - `src/TorrentCore.ServiceHost`: service host and runtime orchestration
-- `src/TorrentCore.WebUI`: existing browser UI
-- `src/TorrentCore.WebUI2/{Client,Shared,Host}`: desktop WebAssembly UI, browser connection records, and Kestrel gateway
+- `src/TorrentCore.WebUI2/{Client,Shared,Host}`: desktop WebAssembly browser UI, browser connection records, and
+  Kestrel gateway
 - `src/TorrentCore.WebUI2/Tests`: isolated UI DTO, connection, and fake HTTP tests
 - `tests/TorrentCore.Service.Tests`: automated test suite
 - `Scripts/`: deployment and launch-agent scripts
@@ -65,7 +65,7 @@ Restart-required engine settings currently include:
 - engine max upload rate
 - engine encryption mode
 
-The WebUI shows both saved values and currently applied engine values so restart-required changes are visible to operators.
+Operator UIs show both saved values and currently applied engine values so restart-required changes are visible.
 
 ## Logging And Diagnostics
 
@@ -97,23 +97,6 @@ Duration diagnostics:
 - `runtime.completion.manager_stop_failed` records callback-gating stop failures and retry context
 - slow-operation details include subsystem, operation, duration, threshold, outcome, and torrent context when available
 - runtime diagnostics store torrent context in event details rather than the torrent-scoped log column so completed-torrent log pruning preserves them
-
-## WebUI Service Connection State
-
-`TorrentCore.WebUI` uses a fallback service base URL from configuration and can persist a tested override at runtime.
-
-Rules:
-
-- the persisted endpoint is host-global for that WebUI host
-- the UI tests `/api/health` before saving a new endpoint
-- health must identify `TorrentCore.Service` exactly
-- the current API contract version is `1`; a missing or older/current `apiVersion` is accepted and a future version is
-  rejected
-- `serviceVersion` and `serviceBuild` are display information, not compatibility gates
-- the saved endpoint is runtime state and should not be tracked in git
-- publish and deployment payloads exclude `Config/service-connection.json`, and managed upgrades preserve the target
-  file when it exists
-- source-controlled defaults should remain environment-neutral
 
 ## Scripts Boundary
 

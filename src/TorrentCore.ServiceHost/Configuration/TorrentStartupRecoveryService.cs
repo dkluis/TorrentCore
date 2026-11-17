@@ -11,7 +11,7 @@ namespace TorrentCore.Service.Configuration;
 public sealed class TorrentStartupRecoveryService(ITorrentEngineAdapter torrentEngineAdapter,
     IActivityLogService activityLogService, ServiceInstanceContext serviceInstanceContext,
     StartupRecoveryState startupRecoveryState, IHostEnvironment hostEnvironment,
-    ResolvedTorrentCoreServicePaths servicePaths, ILogger<TorrentStartupRecoveryService> logger) : IHostedService
+    ResolvedTorrentCoreServicePaths servicePaths) : IHostedService
 {
     public async Task StartAsync(CancellationToken cancellationToken)
     {
@@ -51,11 +51,6 @@ public sealed class TorrentStartupRecoveryService(ITorrentEngineAdapter torrentE
                 }, cancellationToken
             );
         }
-
-        logger.LogInformation(
-            "Torrent startup recovery completed. RecoveredTorrentCount={RecoveredTorrentCount} NormalizedTorrentCount={NormalizedTorrentCount}",
-            result.RecoveredTorrentCount, result.NormalizedTorrentCount
-        );
 
         await activityLogService.WriteAsync(
             new ActivityLogWriteRequest

@@ -170,7 +170,7 @@ them because cached metadata can accelerate a later re-add of the same torrent.
 
 ## Queue Information Is Missing In The Native Mac App
 
-The native torrent table remembers column customization. If queue information remains visible in the WebUI but appears
+The native torrent table remembers column customization. If queue information remains visible in WebUI2 but appears
 absent in the native app, unhide the **Reason**, **Queue #**, **Priority #**, and **Held #** columns before investigating
 Service recovery. Hiding them changes only the native presentation; the Service continues scheduling the entries and
 returning the diagnostics through list and detail endpoints.
@@ -213,14 +213,13 @@ means the latest check did not obtain a usable IPv4; a direct-ISP result shows t
   engine directly at the degraded interval.
 - `EngineSuspensionFailed` means execution admission is closed but engine teardown did not complete cleanly.
 
-Magnets remain accepted and queued through the API while degraded. The native macOS and WebUI Torrents and History
-pages show a processing-paused overlay with Refresh available after an explicit unavailable host status. The WebUI
-Torrents page continues using its existing refresh loop; History remains manual-refresh only. A host-status request
+Magnets remain accepted and queued through the API while degraded. The native macOS and WebUI2 Torrents and History
+pages show a processing-paused overlay with Refresh available after an explicit unavailable host status. A host-status request
 failure preserves the last explicit unavailable state, while a missing or null availability value does not create a
 degraded state. Recovery follows an explicit available host status after a successful degraded check. Do not restart
 the Service merely to clear this state.
 
-The WebUI Dashboard's VPN Connection section shows validation, phase, processing availability, operator reason,
+The WebUI2 and native Dashboard VPN Connection sections show validation, phase, processing availability, operator reason,
 observed address, check/retry timestamps, and configured intervals. Use host status or DB logs for the sanitized
 technical failure detail.
 
@@ -266,7 +265,7 @@ change other runtime diagnostics.
 
 ## Settings Cleanup Is Rejected
 
-WebUI Settings and the native macOS client use the same Service cleanup operations. Each destructive action requires
+WebUI2 Service Settings and the native macOS client use the same Service cleanup operations. Each destructive action requires
 its own confirmation. For Log Entries and History Records, select a non-future date; the Service interprets it as
 local midnight and deletes only eligible rows strictly before that cutoff. Rows tied to live torrents remain
 protected. Orphaned Torrent Logs removes only torrent-scoped rows whose torrent id is no longer live.
@@ -280,19 +279,18 @@ cd ~/TorrentCore/Scripts
 ./agentstatus.zsh
 curl http://127.0.0.1:7033/api/health
 curl http://127.0.0.1:7033/api/host/status
-curl -I http://127.0.0.1:7053/
+curl -I http://127.0.0.1:7510/
 ```
 
 Use `serviceVersion` plus `serviceBuild` from host status to identify the active Service. The version is the semantic
 release identity; the optional build is the full Git commit and should match the prefix stored in
 `~/TorrentCore/.deploy/installed.json`. A signed deployment uses a public supervisor process and a sibling `.apphost`
-helper, so the helper—not the supervisor—normally owns ports `7033` and `7053`.
+helper, so the helper—not the supervisor—normally owns port `7033`.
 
-If the WebUI cannot reach the backend:
+If WebUI2 cannot reach the backend:
 
-- recheck the persisted service endpoint
+- check the active connection profile in WebUI2 (profiles are stored per browser on the WebUI2 host)
 - verify the service health endpoint
 - verify listen bindings and host firewall settings
-- use the `Service Connection` page to test and save the intended endpoint
 - confirm `/api/health` identifies `TorrentCore.Service`; a missing or API version up to `1` is accepted, while a
   future API version is rejected

@@ -27,8 +27,7 @@ public sealed class TorrentApplicationService(IHostEnvironment hostEnvironment,
     ITorrentHistoryService torrentHistoryService,
     AppliedEngineSettingsState appliedEngineSettingsState, ServiceInstanceContext serviceInstanceContext,
     StartupRecoveryState startupRecoveryState, ILaunchAgentServiceRestartScheduler restartScheduler,
-    VpnConnectionRuntimeState vpnConnectionRuntimeState,
-    ILogger<TorrentApplicationService> logger) : ITorrentApplicationService
+    VpnConnectionRuntimeState vpnConnectionRuntimeState) : ITorrentApplicationService
 {
     private static readonly HashSet<string> DashboardLifecycleRecentEventTypes = new(StringComparer.Ordinal)
     {
@@ -280,8 +279,6 @@ public sealed class TorrentApplicationService(IHostEnvironment hostEnvironment,
             cancellationToken
         );
 
-        logger.LogWarning("TorrentCore service restart requested for {ServiceLabel}.", result.ServiceLabel);
-
         return new ServiceRestartRequestResultDto
         {
             RequestedAtUtc = DateTimeOffset.UtcNow,
@@ -512,8 +509,6 @@ public sealed class TorrentApplicationService(IHostEnvironment hostEnvironment,
                 normalizedRequest, categorySelection, cancellationToken
             );
             await torrentHistoryService.CreateOnAddAsync(torrent, categorySelection, cancellationToken);
-
-            logger.LogInformation("Added torrent {TorrentId} named {TorrentName}", torrent.TorrentId, torrent.Name);
 
             await TryWriteActivityLogAsync(
                 new ActivityLogWriteRequest
@@ -749,8 +744,6 @@ public sealed class TorrentApplicationService(IHostEnvironment hostEnvironment,
     private async Task LogActionAsync(string eventType, string message, Guid torrentId, TorrentState state,
         CancellationToken                    cancellationToken)
     {
-        logger.LogInformation("{Message} TorrentId={TorrentId} State={State}", message, torrentId, state);
-
         await TryWriteActivityLogAsync(
             new ActivityLogWriteRequest
             {
@@ -768,8 +761,6 @@ public sealed class TorrentApplicationService(IHostEnvironment hostEnvironment,
     private async Task LogFailureAsync(string category, string eventType, string message, Guid? torrentId,
         CancellationToken                     cancellationToken)
     {
-        logger.LogWarning("{EventType}: {Message} TorrentId={TorrentId}", eventType, message, torrentId);
-
         await TryWriteActivityLogAsync(
             new ActivityLogWriteRequest
             {

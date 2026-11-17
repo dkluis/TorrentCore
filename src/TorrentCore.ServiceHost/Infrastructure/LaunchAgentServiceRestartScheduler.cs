@@ -2,9 +2,7 @@ using System.Diagnostics;
 
 namespace TorrentCore.Service.Infrastructure;
 
-public sealed class LaunchAgentServiceRestartScheduler(
-    ILogger<LaunchAgentServiceRestartScheduler> logger
-) : ILaunchAgentServiceRestartScheduler
+public sealed class LaunchAgentServiceRestartScheduler : ILaunchAgentServiceRestartScheduler
 {
     private const int RestartDelaySeconds = 2;
     internal const string ServiceLaunchAgentLabel = "com.torrentcore.service";
@@ -34,12 +32,6 @@ public sealed class LaunchAgentServiceRestartScheduler(
 
         using var process = Process.Start(startInfo)
                             ?? throw new InvalidOperationException("Unable to launch the restart scheduler process.");
-
-        logger.LogInformation(
-            "Scheduled launchctl restart for {ServiceLabel} in domain {LaunchDomain}.",
-            serviceLabel,
-            launchDomain
-        );
 
         return Task.FromResult(
             new ServiceRestartScheduleResult

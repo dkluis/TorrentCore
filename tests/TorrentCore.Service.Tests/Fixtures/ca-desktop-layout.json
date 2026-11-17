@@ -4,11 +4,11 @@
   "architecture": "arm64",
   "currentLayout": {
     "serviceExecutable": "~/TorrentCore/Service/TorrentCoreService",
-    "webUiExecutable": "~/TorrentCore/WebUI/TorrentCore.WebUI",
+    "webUi2Executable": "~/TorrentCore/WebUI2/TorrentCore.WebUI2",
     "serviceLaunchAgent": "~/Library/LaunchAgents/com.torrentcore.service.plist",
-    "webUiLaunchAgent": "~/Library/LaunchAgents/com.torrentcore.webui.plist",
+    "webUi2LaunchAgent": "~/Library/LaunchAgents/com.torrentcore.webui2.plist",
     "environmentFile": "~/TorrentCore/Scripts/torrentcore.env",
-    "webUiConnectionFile": "~/TorrentCore/WebUI/Config/service-connection.json",
+    "webUi2BrowserConnectionsDirectory": "~/TorrentCore/WebUI2/Config/browser-connections",
     "logsDirectory": "~/TorrentCore/Logs",
     "storageDirectory": "~/Library/Application Support/TorrentCore/storage",
     "databaseFile": "~/Library/Application Support/TorrentCore/storage/torrentcore.db",
@@ -18,11 +18,11 @@
   "network": {
     "serviceLanBinding": "http://0.0.0.0:7033",
     "serviceLocalHealthUrl": "http://127.0.0.1:7033/api/health",
-    "webUiLanBinding": "http://0.0.0.0:7053"
+    "webUi2LanBinding": "http://0.0.0.0:7510"
   },
   "excludedMachineLocalContent": [
     "torrentcore.env values",
-    "service-connection.json values",
+    "WebUI2 browser connection profile values",
     "database contents",
     "MonoTorrent cache contents",
     "category and per-torrent external-volume paths"

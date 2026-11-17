@@ -13,8 +13,7 @@ namespace TorrentCore.Service.Callbacks;
 
 public sealed class TorrentCompletionCallbackInvoker(IRuntimeSettingsService runtimeSettingsService,
     ResolvedTorrentCoreServicePaths servicePaths, IActivityLogService activityLogService,
-    ServiceInstanceContext serviceInstanceContext, RuntimeOperationDurationDiagnostics durationDiagnostics,
-    ILogger<TorrentCompletionCallbackInvoker> logger)
+    ServiceInstanceContext serviceInstanceContext, RuntimeOperationDurationDiagnostics durationDiagnostics)
         : ITorrentCompletionCallbackInvoker
 {
     private const string TvmazeApiCompleteApiKeyEnvironmentVariable      = "TVMAZE_API_COMPLETE_API_KEY";
@@ -65,9 +64,6 @@ public sealed class TorrentCompletionCallbackInvoker(IRuntimeSettingsService run
         }
         catch (Exception exception)
         {
-            logger.LogWarning(
-                exception, "Failed launching completion callback for torrent {TorrentId}", currentSnapshot.TorrentId
-            );
             await WriteCallbackLogAsync(
                 ActivityLogLevel.Warning, "torrent.callback.failed",
                 $"Completion callback launch failed for torrent '{currentSnapshot.Name}'.", currentSnapshot,

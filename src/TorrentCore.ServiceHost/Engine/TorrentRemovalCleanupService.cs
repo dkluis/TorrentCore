@@ -6,7 +6,6 @@ using TorrentCore.Service.Infrastructure;
 namespace TorrentCore.Service.Engine;
 
 public sealed class TorrentRemovalCleanupService(
-    ILogger<TorrentRemovalCleanupService> logger,
     IActivityLogService activityLogService,
     ServiceInstanceContext serviceInstanceContext) : ITorrentRemovalCleanupScheduler
 {
@@ -32,13 +31,6 @@ public sealed class TorrentRemovalCleanupService(
             {
                 return;
             }
-
-            logger.LogWarning(
-                cleanupException,
-                "Deferred torrent data cleanup failed after retries. TorrentId={TorrentId} DownloadRootPath={DownloadRootPath}",
-                torrentId,
-                downloadRootPath
-            );
 
             await activityLogService.TryWriteActivityLogAsync(
                 new ActivityLogWriteRequest

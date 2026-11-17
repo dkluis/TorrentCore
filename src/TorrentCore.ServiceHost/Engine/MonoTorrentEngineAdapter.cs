@@ -32,7 +32,6 @@ public sealed class MonoTorrentEngineAdapter(ITorrentStateStore torrentStateStor
     ITorrentRemovalCleanupScheduler torrentRemovalCleanupScheduler,
     RuntimeOperationDurationDiagnostics durationDiagnostics,
     TorrentExecutionGate executionGate,
-    ILogger<MonoTorrentEngineAdapter> logger,
     TorrentPayloadRejectionCoordinator? payloadRejections = null) : ITorrentEngineAdapter, IMonoTorrentLifecycle, IHostedService,
     IAsyncDisposable
 {
@@ -301,11 +300,6 @@ public sealed class MonoTorrentEngineAdapter(ITorrentStateStore torrentStateStor
                 }
                 catch (Exception exception)
                 {
-                    logger.LogWarning(
-                        exception, "Failed to recover torrent {TorrentId} ({TorrentName})", snapshot.TorrentId,
-                        snapshot.Name
-                    );
-
                     var previousState = snapshot.State;
                     snapshot.State             = ContractTorrentState.Error;
                     snapshot.ErrorMessage      = exception.Message;
@@ -1462,8 +1456,6 @@ public sealed class MonoTorrentEngineAdapter(ITorrentStateStore torrentStateStor
             );
             _initialized = true;
 
-            logger.LogInformation("MonoTorrent engine initialized. CacheDirectory={CacheDirectory}", cacheDirectory);
-
             await WriteCacheAuditAsync(cacheDirectory, cancellationToken);
 
             await activityLogService.TryWriteActivityLogAsync(
@@ -2069,7 +2061,6 @@ public sealed class MonoTorrentEngineAdapter(ITorrentStateStore torrentStateStor
             }
             catch (Exception exception)
             {
-                logger.LogWarning(exception, "Failed flushing MonoTorrent manager {TorrentId} before shutdown", torrentId);
                 failures.Add(new MonoTorrentSuspensionFailure("flush_snapshot", exception.Message, torrentId));
             }
         }
@@ -2874,11 +2865,9 @@ public sealed class MonoTorrentEngineAdapter(ITorrentStateStore torrentStateStor
                 }, CancellationToken.None
             );
         }
-        catch (Exception exception)
+        catch (Exception)
         {
-            logger.LogDebug(
-                exception, "Failed handling MonoTorrent state change event for torrent {TorrentId}", torrentId
-            );
+            // State-change rows are informational; a failed read or write here must not fault the MonoTorrent event.
         }
     }
 
@@ -2922,7 +2911,23 @@ public sealed class MonoTorrentEngineAdapter(ITorrentStateStore torrentStateStor
         }
         catch (Exception exception)
         {
-            logger.LogWarning(exception, "Failed inspecting MonoTorrent cache directory {CacheDirectory}", cacheDirectory);
+            await activityLogService.TryWriteActivityLogAsync(
+                new ActivityLogWriteRequest
+                {
+                    Level = ActivityLogLevel.Warning,
+                    Category = "runtime",
+                    EventType = "runtime.monotorrent.cache_audit_failed",
+                    Message = $"MonoTorrent cache inventory failed: {exception.Message}",
+                    ServiceInstanceId = serviceInstanceContext.ServiceInstanceId,
+                    DetailsJson = JsonSerializer.Serialize(
+                        new
+                        {
+                            CacheDirectory = cacheDirectory,
+                            ExceptionType = exception.GetType().FullName,
+                        }
+                    ),
+                }, cancellationToken
+            );
         }
     }
 
@@ -3215,7 +3220,6 @@ public sealed class MonoTorrentEngineAdapter(ITorrentStateStore torrentStateStor
         }
         catch (Exception exception)
         {
-            logger.LogWarning(exception, "Background peer discovery announce failed for torrent {TorrentId}", torrentId);
             await activityLogService.TryWriteActivityLogAsync(
                 new ActivityLogWriteRequest
                 {
@@ -3246,7 +3250,6 @@ public sealed class MonoTorrentEngineAdapter(ITorrentStateStore torrentStateStor
         _backgroundOperationCts.Cancel();
         if (!await managerStopCoordinator.DrainAsync(GetRemainingTimeout(deadline)))
         {
-            logger.LogDebug("Background completion manager stops did not all finish before shutdown continued");
             failures.Add(
                 new MonoTorrentSuspensionFailure(
                     "drain_manager_stops",
@@ -3256,7 +3259,6 @@ public sealed class MonoTorrentEngineAdapter(ITorrentStateStore torrentStateStor
         }
         if (!await metadataResetCoordinator.DrainAsync(GetRemainingTimeout(deadline)))
         {
-            logger.LogDebug("Background metadata resets did not all finish before shutdown continued");
             failures.Add(
                 new MonoTorrentSuspensionFailure(
                     "drain_metadata_resets",
@@ -3266,7 +3268,6 @@ public sealed class MonoTorrentEngineAdapter(ITorrentStateStore torrentStateStor
         }
         if (!await finalizationProbeCoordinator.DrainAsync(GetRemainingTimeout(deadline)))
         {
-            logger.LogDebug("Background finalization probes did not all finish before shutdown continued");
             failures.Add(
                 new MonoTorrentSuspensionFailure(
                     "drain_finalization_probes",
@@ -3286,7 +3287,6 @@ public sealed class MonoTorrentEngineAdapter(ITorrentStateStore torrentStateStor
         }
         catch (Exception exception) when (exception is OperationCanceledException or TimeoutException)
         {
-            logger.LogDebug(exception, "Background recovery announces did not all stop before shutdown continued");
             failures.Add(
                 new MonoTorrentSuspensionFailure(
                     "drain_recovery_announces",

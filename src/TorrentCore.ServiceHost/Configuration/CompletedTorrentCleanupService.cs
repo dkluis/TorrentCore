@@ -18,12 +18,13 @@ public sealed class CompletedTorrentCleanupService(ITorrentStateStore torrentSta
     ITorrentEngineAdapter torrentEngineAdapter, ITorrentHistoryService torrentHistoryService,
     IRuntimeSettingsService runtimeSettingsService,
     IActivityLogService activityLogService, ServiceInstanceContext serviceInstanceContext,
-    IOptions<TorrentCoreServiceOptions> serviceOptions, ILogger<CompletedTorrentCleanupService> logger)
+    IOptions<TorrentCoreServiceOptions> serviceOptions)
         : BackgroundService
 {
     private readonly SemaphoreSlim             _gate           = new(1, 1);
     private readonly HashSet<Guid>             _prunedTorrentLogIds = [];
     private readonly TorrentCoreServiceOptions _serviceOptions = serviceOptions.Value;
+    private          string?                   _lastTickFailureSignature;
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
@@ -34,6 +35,7 @@ public sealed class CompletedTorrentCleanupService(ITorrentStateStore torrentSta
             try
             {
                 await ProcessTickAsync(stoppingToken);
+                _lastTickFailureSignature = null;
             }
             catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
             {
@@ -41,7 +43,7 @@ public sealed class CompletedTorrentCleanupService(ITorrentStateStore torrentSta
             }
             catch (Exception exception)
             {
-                logger.LogError(exception, "Completed torrent cleanup tick failed.");
+                await RecordTickFailureAsync(exception, stoppingToken);
             }
 
             if (!await timer.WaitForNextTickAsync(stoppingToken))
@@ -145,16 +147,10 @@ public sealed class CompletedTorrentCleanupService(ITorrentStateStore torrentSta
                 }
                 catch (Application.ServiceOperationException exception) when (exception.Code == "torrent_not_found")
                 {
-                    logger.LogDebug(
-                        "Completed torrent {TorrentId} was already removed before cleanup executed.", torrent.TorrentId
-                    );
+                    // Already removed by another path before cleanup executed; nothing to record.
                 }
                 catch (Exception exception)
                 {
-                    logger.LogWarning(
-                        exception, "Automatic cleanup failed for completed torrent {TorrentId}", torrent.TorrentId
-                    );
-
                     await activityLogService.TryWriteActivityLogAsync(
                         new ActivityLogWriteRequest
                         {
@@ -261,18 +257,10 @@ public sealed class CompletedTorrentCleanupService(ITorrentStateStore torrentSta
             }
             catch (Application.ServiceOperationException exception) when (exception.Code == "torrent_not_found")
             {
-                logger.LogDebug(
-                    "Cold download {TorrentId} was already removed before abandonment cleanup executed.",
-                    torrent.TorrentId
-                );
+                // Already removed by another path before abandonment cleanup executed; nothing to record.
             }
             catch (Exception exception)
             {
-                logger.LogWarning(
-                    exception,
-                    "Automatic abandonment failed for cold download {TorrentId}",
-                    torrent.TorrentId
-                );
                 await activityLogService.TryWriteActivityLogAsync(
                     new ActivityLogWriteRequest
                     {
@@ -295,6 +283,36 @@ public sealed class CompletedTorrentCleanupService(ITorrentStateStore torrentSta
                 );
             }
         }
+    }
+
+    private async Task RecordTickFailureAsync(Exception exception, CancellationToken cancellationToken)
+    {
+        // Record the first failure of a consecutive run, or a changed failure, so a persistent fault does not write a
+        // row every tick. A successful tick resets the signature.
+        var signature = $"{exception.GetType().FullName}:{exception.Message}";
+        if (string.Equals(signature, _lastTickFailureSignature, StringComparison.Ordinal))
+        {
+            return;
+        }
+
+        _lastTickFailureSignature = signature;
+        await activityLogService.TryWriteActivityLogAsync(
+            new ActivityLogWriteRequest
+            {
+                Level             = ActivityLogLevel.Error,
+                Category          = "service",
+                EventType         = "service.cleanup.tick_failed",
+                Message           = $"Completed torrent cleanup tick failed: {exception.Message}",
+                ServiceInstanceId = serviceInstanceContext.ServiceInstanceId,
+                DetailsJson = JsonSerializer.Serialize(
+                    new
+                    {
+                        ExceptionType = exception.GetType().FullName,
+                    }
+                ),
+            },
+            cancellationToken
+        );
     }
 
     public override void Dispose()

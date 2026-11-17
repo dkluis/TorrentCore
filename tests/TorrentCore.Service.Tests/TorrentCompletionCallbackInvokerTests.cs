@@ -1,4 +1,3 @@
-using Microsoft.Extensions.Logging.Abstractions;
 using System.Diagnostics;
 using TorrentCore.Contracts.Host;
 using TorrentCore.Contracts.Torrents;
@@ -33,8 +32,7 @@ public sealed class TorrentCompletionCallbackInvokerTests
             },
             activityLogService,
             new ServiceInstanceContext(),
-            new RuntimeOperationDurationDiagnostics(activityLogService, new ServiceInstanceContext()),
-            NullLogger<TorrentCompletionCallbackInvoker>.Instance
+            new RuntimeOperationDurationDiagnostics(activityLogService, new ServiceInstanceContext())
         );
 
         var result = await invoker.InvokeAsync(
@@ -68,8 +66,7 @@ public sealed class TorrentCompletionCallbackInvokerTests
             },
             activityLogService,
             new ServiceInstanceContext(),
-            new RuntimeOperationDurationDiagnostics(activityLogService, new ServiceInstanceContext()),
-            NullLogger<TorrentCompletionCallbackInvoker>.Instance
+            new RuntimeOperationDurationDiagnostics(activityLogService, new ServiceInstanceContext())
         );
         var stopwatch = Stopwatch.StartNew();
 

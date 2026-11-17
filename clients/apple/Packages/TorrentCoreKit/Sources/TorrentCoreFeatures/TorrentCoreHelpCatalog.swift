@@ -547,7 +547,7 @@ public enum TorrentCoreHelpCatalog {
         public static let save = help(
             "Save & Connect",
             "Saves the connection on this device and makes it active.",
-            "This changes only the native client's saved profiles. TorrentCore.Service and TorrentCore.WebUI configuration are not changed."
+            "This changes only the native client's saved profiles. TorrentCore.Service and WebUI2 configuration are not changed."
         )
         public static let restartService = help(
             "Restart Service",
