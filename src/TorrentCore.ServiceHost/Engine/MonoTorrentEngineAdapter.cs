@@ -1039,7 +1039,8 @@ public sealed class MonoTorrentEngineAdapter(ITorrentStateStore torrentStateStor
                     "metadata_reset_failed",
                     $"Torrent '{currentSnapshot.Name}' could not be re-added after its metadata session reset. " +
                     "It is now in Error; remove it, or restart the service to retry loading it.",
-                    StatusCodes.Status500InternalServerError,
+                    // 409 is a documented response for this action, so both operator UIs show this message.
+                    StatusCodes.Status409Conflict,
                     nameof(torrentId));
             }
             await RequestMetadataDiscoveryRefreshAsync(

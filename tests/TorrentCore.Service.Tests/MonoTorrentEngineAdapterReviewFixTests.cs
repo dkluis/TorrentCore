@@ -135,7 +135,9 @@ public sealed class MonoTorrentEngineAdapterReviewFixTests
 
             using var resetResponse = await client.PostAsync($"api/torrents/{torrentId:D}/metadata/reset", null);
 
-            Assert.False(resetResponse.IsSuccessStatusCode);
+            Assert.Equal(HttpStatusCode.Conflict, resetResponse.StatusCode);
+            var problem = await resetResponse.Content.ReadFromJsonAsync<System.Text.Json.JsonElement>();
+            Assert.Equal("metadata_reset_failed", problem.GetProperty("code").GetString());
             var afterReset = await GetTorrentAsync(client, torrentId);
             Assert.Equal(TorrentState.Error, afterReset.State);
             Assert.False(string.IsNullOrWhiteSpace(afterReset.ErrorMessage));
