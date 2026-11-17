@@ -34,6 +34,7 @@ public sealed class TorrentEngineSynchronizationService(ITorrentEngineAdapter to
         var summaryMaximumTicks = 0L;
         var summarySampleCount = 0;
         var collectingSummary = false;
+        string? lastTickFailureSignature = null;
 
         while (!stoppingToken.IsCancellationRequested)
         {
@@ -42,6 +43,7 @@ public sealed class TorrentEngineSynchronizationService(ITorrentEngineAdapter to
             try
             {
                 await torrentEngineAdapter.SynchronizeAsync(stoppingToken);
+                lastTickFailureSignature = null;
             }
             catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
             {
@@ -50,23 +52,30 @@ public sealed class TorrentEngineSynchronizationService(ITorrentEngineAdapter to
             catch (Exception exception)
             {
                 outcome = "failed";
-                await activityLogService.TryWriteActivityLogAsync(
-                    new ActivityLogWriteRequest
-                    {
-                        Level             = ActivityLogLevel.Error,
-                        Category          = "runtime",
-                        EventType         = "runtime.tick.failed",
-                        Message           = exception.Message,
-                        ServiceInstanceId = serviceInstanceContext.ServiceInstanceId,
-                        DetailsJson = JsonSerializer.Serialize(
-                            new
-                            {
-                                ExceptionType = exception.GetType().FullName,
-                                exception.StackTrace,
-                            }
-                        ),
-                    }, stoppingToken
-                );
+                // A repeating identical failure is logged once; it is logged again after a successful tick.
+                var failureSignature = $"{exception.GetType().FullName}:{exception.Message}";
+                var repeatedFailure = string.Equals(failureSignature, lastTickFailureSignature, StringComparison.Ordinal);
+                lastTickFailureSignature = failureSignature;
+                if (!repeatedFailure)
+                {
+                    await activityLogService.TryWriteActivityLogAsync(
+                        new ActivityLogWriteRequest
+                        {
+                            Level             = ActivityLogLevel.Error,
+                            Category          = "runtime",
+                            EventType         = "runtime.tick.failed",
+                            Message           = exception.Message,
+                            ServiceInstanceId = serviceInstanceContext.ServiceInstanceId,
+                            DetailsJson = JsonSerializer.Serialize(
+                                new
+                                {
+                                    ExceptionType = exception.GetType().FullName,
+                                    exception.StackTrace,
+                                }
+                            ),
+                        }, stoppingToken
+                    );
+                }
             }
 
             tickStopwatch.Stop();

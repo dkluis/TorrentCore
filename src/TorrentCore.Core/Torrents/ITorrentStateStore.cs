@@ -9,6 +9,12 @@ public interface ITorrentStateStore
     Task<TorrentSnapshot?>               GetAsync(Guid torrentId, CancellationToken cancellationToken);
     Task                                 InsertAsync(TorrentSnapshot torrent, CancellationToken cancellationToken);
     Task                                 UpdateAsync(TorrentSnapshot torrent, CancellationToken cancellationToken);
+    /// <summary>
+    /// Writes only the completion-callback columns, plus <c>last_activity_at_utc</c> when a value is supplied,
+    /// so callback processing cannot overwrite operator or engine state written concurrently.
+    /// </summary>
+    Task                                 UpdateCompletionCallbackAsync(TorrentSnapshot torrent,
+        DateTimeOffset? lastActivityAtUtc, CancellationToken cancellationToken);
     Task<long?>                          AssignNextOrdinaryQueueOrderAsync(Guid torrentId,
         CancellationToken cancellationToken);
     Task<long?>                          AssignNextPriorityQueueOrderAsync(Guid torrentId,

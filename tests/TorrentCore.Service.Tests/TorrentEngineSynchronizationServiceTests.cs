@@ -53,6 +53,36 @@ public sealed class TorrentEngineSynchronizationServiceTests
     }
 
     [Fact]
+    public async Task ExecuteAsync_LogsRepeatedIdenticalTickFailureOnlyOnceUntilATickSucceeds()
+    {
+        var clock = new ManualTimeProvider(new DateTimeOffset(2026, 11, 17, 12, 0, 0, TimeSpan.Zero));
+        var adapter = new FlakySynchronizationEngineAdapter(
+            failFirstCall: false,
+            failurePlan: callCount => callCount is <= 4 or 6
+                ? new IOException("Simulated repeated synchronization failure.")
+                : null);
+        var activityLogService = new RecordingActivityLogService();
+        using var service = CreateService(
+            adapter, activityLogService, new RuntimeTickDurationSummaryState(), new VpnConnectionRuntimeState(), clock);
+
+        await service.StartAsync(CancellationToken.None);
+        try
+        {
+            await WaitForSynchronizationCountAsync(adapter, 1);
+            await AdvanceTicksAsync(clock, adapter, 6);
+
+            Assert.Equal(
+                2,
+                activityLogService.Writes.Count(request => request.EventType == "runtime.tick.failed")
+            );
+        }
+        finally
+        {
+            await service.StopAsync(CancellationToken.None);
+        }
+    }
+
+    [Fact]
     public async Task DurationSummary_DefaultOff_KeepsSynchronizingWithoutWritingSummary()
     {
         var clock = new ManualTimeProvider(new DateTimeOffset(2026, 8, 10, 12, 0, 0, TimeSpan.Zero));
@@ -210,7 +240,9 @@ public sealed class TorrentEngineSynchronizationServiceTests
         );
     }
 
-    private sealed class FlakySynchronizationEngineAdapter(bool failFirstCall = true) : ITorrentEngineAdapter
+    private sealed class FlakySynchronizationEngineAdapter(
+        bool failFirstCall = true,
+        Func<int, Exception?>? failurePlan = null) : ITorrentEngineAdapter
     {
         private int _synchronizeCallCount;
 
@@ -231,6 +263,11 @@ public sealed class TorrentEngineSynchronizationServiceTests
             if (callCount == 1 && failFirstCall)
             {
                 throw new IOException("Simulated synchronization failure.");
+            }
+
+            if (failurePlan?.Invoke(callCount) is { } plannedFailure)
+            {
+                throw plannedFailure;
             }
 
             if (callCount == 2)

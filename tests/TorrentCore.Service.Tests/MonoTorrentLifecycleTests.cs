@@ -354,6 +354,12 @@ public sealed class MonoTorrentLifecycleTests
                 ? Task.FromException(new IOException("Injected snapshot update failure."))
                 : Inner.UpdateAsync(torrent, cancellationToken);
 
+        public Task UpdateCompletionCallbackAsync(TorrentSnapshot torrent, DateTimeOffset? lastActivityAtUtc,
+            CancellationToken cancellationToken)
+            => FailUpdates
+                ? Task.FromException(new IOException("Injected snapshot update failure."))
+                : Inner.UpdateCompletionCallbackAsync(torrent, lastActivityAtUtc, cancellationToken);
+
         public Task<long?> AssignNextOrdinaryQueueOrderAsync(Guid torrentId,
             CancellationToken cancellationToken)
             => Inner.AssignNextOrdinaryQueueOrderAsync(torrentId, cancellationToken);

@@ -48,6 +48,57 @@ public sealed class SqliteTorrentStateStoreTests
     }
 
     [Fact]
+    public async Task UpdateCompletionCallback_WritesOnlyCallbackFieldsAndOptionalLastActivity()
+    {
+        var rootPath = Path.Combine(Path.GetTempPath(), $"torrentcore-callback-only-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(rootPath);
+        var databaseFilePath = Path.Combine(rootPath, "torrentcore.db");
+
+        try
+        {
+            await new SqliteSchemaMigrator(databaseFilePath).ApplyMigrationsAsync(CancellationToken.None);
+            var store = new SqliteTorrentStateStore(databaseFilePath);
+            var torrent = CreateSnapshot();
+            torrent.CompletionCallbackState = TorrentCompletionCallbackState.PendingFinalization;
+            torrent.CompletionCallbackLastError = null;
+            await store.InsertAsync(torrent, CancellationToken.None);
+
+            var staleCallbackCopy = await store.GetAsync(torrent.TorrentId, CancellationToken.None);
+            var operatorChange = await store.GetAsync(torrent.TorrentId, CancellationToken.None);
+            operatorChange!.DesiredState = TorrentDesiredState.Paused;
+            operatorChange.State = TorrentState.Paused;
+            await store.UpdateAsync(operatorChange, CancellationToken.None);
+
+            var invokedAtUtc = DateTimeOffset.UtcNow;
+            staleCallbackCopy!.CompletionCallbackState = TorrentCompletionCallbackState.WaitingForFeedback;
+            staleCallbackCopy.CompletionCallbackInvokedAtUtc = invokedAtUtc;
+            await store.UpdateCompletionCallbackAsync(staleCallbackCopy, invokedAtUtc, CancellationToken.None);
+
+            var reloaded = await store.GetAsync(torrent.TorrentId, CancellationToken.None);
+            Assert.NotNull(reloaded);
+            Assert.Equal(TorrentDesiredState.Paused, reloaded.DesiredState);
+            Assert.Equal(TorrentState.Paused, reloaded.State);
+            Assert.Equal(TorrentCompletionCallbackState.WaitingForFeedback, reloaded.CompletionCallbackState);
+            Assert.Equal(invokedAtUtc, reloaded.CompletionCallbackInvokedAtUtc);
+            Assert.Equal(invokedAtUtc, reloaded.LastActivityAtUtc);
+
+            var lastActivityBefore = reloaded.LastActivityAtUtc;
+            reloaded.CompletionCallbackLastError = "still waiting";
+            await store.UpdateCompletionCallbackAsync(reloaded, null, CancellationToken.None);
+            var unchangedActivity = await store.GetAsync(torrent.TorrentId, CancellationToken.None);
+            Assert.Equal(lastActivityBefore, unchangedActivity!.LastActivityAtUtc);
+            Assert.Equal("still waiting", unchangedActivity.CompletionCallbackLastError);
+        }
+        finally
+        {
+            if (Directory.Exists(rootPath))
+            {
+                Directory.Delete(rootPath, recursive: true);
+            }
+        }
+    }
+
+    [Fact]
     public async Task DownloadRotationState_RoundTripsIndependentlyFromRecoveryAndMetadataState()
     {
         var rootPath = Path.Combine(Path.GetTempPath(), $"torrentcore-download-rotation-{Guid.NewGuid():N}");

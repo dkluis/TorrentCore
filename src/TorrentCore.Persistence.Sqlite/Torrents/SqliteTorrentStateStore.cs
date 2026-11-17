@@ -233,6 +233,29 @@ public sealed class SqliteTorrentStateStore(string databaseFilePath) : ITorrentS
         await command.ExecuteNonQueryAsync(cancellationToken);
     }
 
+    public async Task UpdateCompletionCallbackAsync(TorrentSnapshot torrent, DateTimeOffset? lastActivityAtUtc,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(torrent);
+        await EnsureInitializedAsync(cancellationToken);
+
+        await using var writeLease = await SqliteWriteCoordinator.AcquireAsync(databaseFilePath, cancellationToken);
+        await using var connection = await SqliteConnectionFactory.OpenAsync(databaseFilePath, cancellationToken);
+        var command = connection.CreateCommand();
+        command.CommandText = "UPDATE torrents SET " + CompletionCallbackSetClause +
+                              (lastActivityAtUtc is null ? string.Empty : ", last_activity_at_utc = $last_activity_at_utc") +
+                              " WHERE torrent_id = $torrent_id;";
+        command.Parameters.AddWithValue("$torrent_id", torrent.TorrentId.ToString());
+        AddCompletionCallbackParameters(command, torrent);
+        if (lastActivityAtUtc is not null)
+        {
+            command.Parameters.AddWithValue(
+                "$last_activity_at_utc", lastActivityAtUtc.Value.ToString("O", CultureInfo.InvariantCulture));
+        }
+
+        await command.ExecuteNonQueryAsync(cancellationToken);
+    }
+
     public async Task<long?> AssignNextOrdinaryQueueOrderAsync(Guid torrentId,
         CancellationToken cancellationToken)
     {
@@ -727,16 +750,7 @@ public sealed class SqliteTorrentStateStore(string databaseFilePath) : ITorrentS
         return command;
     }
 
-    private static SqliteCommand CreateUpdateCommand(SqliteConnection connection, TorrentSnapshot torrent)
-    {
-        var command = connection.CreateCommand();
-        command.CommandText = """
-                              UPDATE torrents
-                              SET
-                                  name = $name,
-                                  category_key = $category_key,
-                                  completion_callback_label = $completion_callback_label,
-                                  invoke_completion_callback = $invoke_completion_callback,
+    private const string CompletionCallbackSetClause = """
                                   completion_callback_state = CASE
                                       WHEN (
                                           (completion_callback_feedback_json IS NOT NULL AND completion_callback_feedback_json <> '' AND ($completion_callback_feedback_json IS NULL OR $completion_callback_feedback_json = ''))
@@ -790,7 +804,20 @@ public sealed class SqliteTorrentStateStore(string databaseFilePath) : ITorrentS
                                       )
                                       THEN completion_callback_feedback_json
                                       ELSE $completion_callback_feedback_json
-                                  END,
+                                  END
+                              """;
+
+    private static SqliteCommand CreateUpdateCommand(SqliteConnection connection, TorrentSnapshot torrent)
+    {
+        var command = connection.CreateCommand();
+        command.CommandText = """
+                              UPDATE torrents
+                              SET
+                                  name = $name,
+                                  category_key = $category_key,
+                                  completion_callback_label = $completion_callback_label,
+                                  invoke_completion_callback = $invoke_completion_callback,
+                              """ + "\n" + CompletionCallbackSetClause + ",\n" + """
                                   state = $state,
                                   desired_state = $desired_state,
                                   magnet_uri = $magnet_uri,
@@ -845,15 +872,8 @@ public sealed class SqliteTorrentStateStore(string databaseFilePath) : ITorrentS
         return command;
     }
 
-    private static void AddSnapshotParameters(SqliteCommand command, TorrentSnapshot torrent)
+    private static void AddCompletionCallbackParameters(SqliteCommand command, TorrentSnapshot torrent)
     {
-        command.Parameters.AddWithValue("$torrent_id",   torrent.TorrentId.ToString());
-        command.Parameters.AddWithValue("$name",         torrent.Name);
-        command.Parameters.AddWithValue("$category_key", torrent.CategoryKey ?? (object) DBNull.Value);
-        command.Parameters.AddWithValue(
-            "$completion_callback_label", torrent.CompletionCallbackLabel ?? (object) DBNull.Value
-        );
-        command.Parameters.AddWithValue("$invoke_completion_callback", torrent.InvokeCompletionCallback ? 1 : 0);
         command.Parameters.AddWithValue(
             "$completion_callback_state", torrent.CompletionCallbackState?.ToString() ?? (object) DBNull.Value
         );
@@ -878,6 +898,18 @@ public sealed class SqliteTorrentStateStore(string databaseFilePath) : ITorrentS
             "$completion_callback_feedback_json",
             torrent.CompletionCallbackFeedbackJson ?? (object)DBNull.Value
         );
+    }
+
+    private static void AddSnapshotParameters(SqliteCommand command, TorrentSnapshot torrent)
+    {
+        command.Parameters.AddWithValue("$torrent_id",   torrent.TorrentId.ToString());
+        command.Parameters.AddWithValue("$name",         torrent.Name);
+        command.Parameters.AddWithValue("$category_key", torrent.CategoryKey ?? (object) DBNull.Value);
+        command.Parameters.AddWithValue(
+            "$completion_callback_label", torrent.CompletionCallbackLabel ?? (object) DBNull.Value
+        );
+        command.Parameters.AddWithValue("$invoke_completion_callback", torrent.InvokeCompletionCallback ? 1 : 0);
+        AddCompletionCallbackParameters(command, torrent);
         command.Parameters.AddWithValue("$state", torrent.State.ToString());
         command.Parameters.AddWithValue("$desired_state", torrent.DesiredState.ToString());
         command.Parameters.AddWithValue("$magnet_uri", torrent.MagnetUri);
