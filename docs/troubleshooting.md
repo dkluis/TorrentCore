@@ -112,7 +112,8 @@ Inspect persistent activity logs for:
 - `runtime.callback.dispatch_completed`
 - `runtime.connection.activity_summary`
 - `runtime.monotorrent.cache_audit`
-- `runtime.tick.failed`
+- `runtime.tick.failed` (a repeating identical failure is logged once until a tick succeeds)
+- `torrent.sync.failed` (one torrent skipped for a tick; logged once per torrent and phase until it succeeds)
 
 Use the logged subsystem and operation fields to distinguish synchronization-gate waits, MonoTorrent lifecycle work,
 callback execution, and storage phases before restarting the service. Recovery and connection summaries retain torrent
@@ -121,8 +122,10 @@ Torrent list and detail reads do not wait for the MonoTorrent lifecycle gate. Du
 briefly show persisted state instead of a live projection; repeated read timeouts therefore indicate pressure outside
 that lifecycle gate or an older deployment.
 For broad snapshot-phase delays, compare `torrent_snapshot_read`, `torrent_snapshot_projection`,
-`torrent_finalization_visibility_probe`, `torrent_snapshot_write`, and `torrent_history_write` before attributing the
-whole phase to SQLite.
+`torrent_finalization_visibility_probe`, and `torrent_snapshot_write` (which includes the history update and only runs
+when a torrent changed) before attributing the whole phase to SQLite.
+A torrent in `Error` that cannot be paused, resumed, or refreshed (404) failed to load into the engine. Remove it, or
+restart the service to retry loading it; removal deletes incomplete data and keeps a completed torrent's data.
 Final-payload visibility checks use deduplicated per-torrent background probes. A slow
 `torrent_finalization_visibility_probe` can delay one torrent's callback readiness, but it must not extend serialized
 engine synchronization or pause state updates for other torrents.

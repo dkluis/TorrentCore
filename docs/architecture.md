@@ -139,6 +139,23 @@ also gates executable-rejection history Debug records; rejection failures are al
 loop always runs. When `RuntimeTickDurationSummaryEnabled` is off or torrent processing is VPN-degraded, it does not
 accumulate or write `runtime.tick.duration_summary`; re-enabling or returning to ready begins a new one-minute window.
 
+Each synchronization tick reads the torrent table once and works from that copy; database-side queue changes and
+writes refresh the affected torrent. A torrent row is written only when a durable value changed. Download/upload rates
+and peer counts alone are persisted at most once a minute; the operator UIs show them live from the engine.
+`LastActivityAtUtc` means real activity: a state change, downloaded or uploaded bytes increasing, metadata received, a
+completion-callback status change, or an operator action. A tick that only observes a torrent, and peers connecting
+without transferring data, do not advance it. History rows follow the same rule.
+
+Each torrent's part of a tick runs in isolation: a failure skips that torrent for the tick, is logged once as
+`torrent.sync.failed` per torrent and phase until that phase succeeds again, and the other torrents continue. A
+repeating identical `runtime.tick.failed` is also logged once until a tick succeeds.
+
+A torrent whose engine manager could not be loaded (at activation, or after a failed manual metadata-session reset) is
+kept in `Error` and can still be removed. Removing it always deletes incomplete payload data, because MonoTorrent
+preallocates full-size files that cannot be trusted; data of a completed torrent is kept. It loads again at the next
+service restart or VPN reactivation. A manual metadata-session reset makes one re-add attempt and does not retry inside
+the operator request.
+
 ## Media Payload Rejection
 
 For the existing `TV` and `Movie` category keys, MonoTorrent's resolved manifest is inspected using the Service's

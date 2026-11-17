@@ -187,8 +187,86 @@ public sealed class MonoTorrentEngineAdapterReviewFixTests
         }
     }
 
+    [Fact]
+    public async Task Synchronize_SteadyStateTick_ReadsTheTorrentListOnceAndWritesNothing()
+    {
+        var rootPath = CreateTempRootPath();
+        try
+        {
+            var store = new ControllableTorrentStateStore();
+            await using var factory = CreateFactory(rootPath, new TorrentExecutionGate(), store);
+            using var client = factory.CreateClient();
+            await AddMagnetAsync(client, InfoHashA, "Steady A");
+            await AddMagnetAsync(client, InfoHashB, "Steady B");
+            await AddMagnetAsync(client, InfoHashC, "Steady C");
+            var adapter = factory.Services.GetRequiredService<MonoTorrentEngineAdapter>();
+            await SettleAsync(adapter, store);
+
+            store.ResetCounts();
+            await adapter.SynchronizeAsync(CancellationToken.None);
+
+            Assert.Equal(1, store.ListCount);
+            Assert.Equal(0, store.GetCount);
+            Assert.Equal(0, store.UpdateCount);
+        }
+        finally
+        {
+            DeleteTempRootPath(rootPath);
+        }
+    }
+
+    [Fact]
+    public async Task LastActivity_AdvancesOnlyForRealActivityOrOperatorActions()
+    {
+        var rootPath = CreateTempRootPath();
+        try
+        {
+            var store = new ControllableTorrentStateStore();
+            await using var factory = CreateFactory(rootPath, new TorrentExecutionGate(), store);
+            using var client = factory.CreateClient();
+            var torrentId = await AddMagnetAsync(client, InfoHashA, "Activity");
+            var adapter = factory.Services.GetRequiredService<MonoTorrentEngineAdapter>();
+            await SettleAsync(adapter, store);
+            var settled = (await store.GetAsync(torrentId, CancellationToken.None))!.LastActivityAtUtc;
+
+            await Task.Delay(TimeSpan.FromMilliseconds(1_100));
+            await adapter.SynchronizeAsync(CancellationToken.None);
+            Assert.Equal(settled, (await store.GetAsync(torrentId, CancellationToken.None))!.LastActivityAtUtc);
+
+            using (var refreshResponse = await client.PostAsync($"api/torrents/{torrentId:D}/metadata/refresh", null))
+            {
+                refreshResponse.EnsureSuccessStatusCode();
+            }
+
+            Assert.True((await store.GetAsync(torrentId, CancellationToken.None))!.LastActivityAtUtc > settled);
+        }
+        finally
+        {
+            DeleteTempRootPath(rootPath);
+        }
+    }
+
     private const string InfoHashA = "1111111111111111111111111111111111111111";
     private const string InfoHashB = "2222222222222222222222222222222222222222";
+    private const string InfoHashC = "3333333333333333333333333333333333333333";
+
+    private static async Task SettleAsync(MonoTorrentEngineAdapter adapter, ControllableTorrentStateStore store)
+    {
+        // Engine state moves through Starting/Metadata right after admission; tick until a tick writes nothing.
+        for (var attempt = 0; attempt < 20; attempt++)
+        {
+            store.ResetCounts();
+            await adapter.SynchronizeAsync(CancellationToken.None);
+            if (store.UpdateCount == 0)
+            {
+                return;
+            }
+
+            await Task.Delay(TimeSpan.FromMilliseconds(100));
+        }
+
+        Assert.Fail("Ticks kept writing torrent snapshots; the steady state was never reached.");
+    }
 
     private static WebApplicationFactory<Program> CreateFactory(
         string rootPath,

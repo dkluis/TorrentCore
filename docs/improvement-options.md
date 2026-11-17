@@ -122,14 +122,11 @@ Resume on Hold. The implemented policy is documented in [architecture.md](archit
 record is in
 [archive/queue-controls-and-restart-diagnostics-plan.md](archive/queue-controls-and-restart-diagnostics-plan.md).
 
-## Persistence Scalability
+## Persistence Scalability (Implemented)
 
-Evaluate reducing unchanged per-tick persistence work. The current synchronization path reads and updates each
-nonterminal manager every second, including queued managers whose durable state may not have changed.
-
-The observed load remained healthy, but one 45-manager snapshot-persistence phase took approximately 2.86 seconds.
-Change detection, less frequent persistence for inactive queue entries, or grouped writes could reduce linear database
-work and WAL checkpoint pressure at larger queue sizes without reducing runtime observation frequency.
+One 45-manager snapshot-persistence phase took approximately 2.86 seconds when every tick read each torrent row many
+times and rewrote every row and history entry. Since 2026-11-17 a tick reads the table once and writes only changed rows;
+see [architecture.md](architecture.md#service-boundary) for the current rule.
 
 ## Synchronization Outliers
 
@@ -149,6 +146,7 @@ slow tracker announcements: 119 failed after averaging 41.5 seconds and 78 succe
 maximum was 88.2 seconds. Rotation still occurred at the configured boundary, nine downloads completed, and only one
 two-second synchronization-gate wait was slow. Treat this as non-blocking unless it recurs with healthy current
 torrents, causes sustained CPU or memory growth, delays queue reconciliation, or continues after stale work is gone.
+Operator decision 2026-11-17: leave the announce timeout as is; no hard limit is added.
 
 ## Diagnostic Quality
 

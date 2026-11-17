@@ -49,4 +49,7 @@ public sealed class TorrentSnapshot
     public          DateTimeOffset?                 MetadataResolutionLastYieldedAtUtc { get; set; }
     public          DateTimeOffset?                 LastActivityAtUtc                 { get; set; }
     public          string?                         ErrorMessage                      { get; set; }
+
+    /// <summary>Returns a shallow copy; every member is a value or an immutable string.</summary>
+    public TorrentSnapshot Clone() => (TorrentSnapshot) MemberwiseClone();
 }
