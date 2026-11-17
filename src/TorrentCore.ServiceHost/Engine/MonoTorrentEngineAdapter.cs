@@ -1047,8 +1047,7 @@ public sealed class MonoTorrentEngineAdapter(ITorrentStateStore torrentStateStor
                 currentSnapshot, recreatedManager, now, "manual_reset", cancellationToken
             );
             var persistedSnapshot = CreateUpdatedSnapshot(currentSnapshot, recreatedManager, now);
-            await SaveSnapshotAsync(
-                persistedSnapshot, cancellationToken, operatorAction: true, observeHistory: false, baseline: currentSnapshot);
+            await SaveSnapshotAsync(persistedSnapshot, cancellationToken, operatorAction: true, baseline: currentSnapshot);
 
             return new TorrentActionResultDto
             {
@@ -2734,130 +2733,6 @@ public sealed class MonoTorrentEngineAdapter(ITorrentStateStore torrentStateStor
         }
     }
 
-    private async Task ReconcileMetadataResolutionQueueAsync(
-        IReadOnlyList<(TorrentSnapshot Snapshot, TorrentManager Manager)> managedTorrents,
-        int maxActiveMetadataResolutions, int maxActiveDownloads, int metadataResolutionTimeSliceMinutes,
-        DateTimeOffset now,
-        CancellationToken cancellationToken)
-    {
-        var resolvedDownloadDemand = managedTorrents.Count(entry =>
-            entry.Snapshot.DesiredState == TorrentDesiredState.Runnable &&
-            entry.Snapshot.State is not ContractTorrentState.Completed and
-                not ContractTorrentState.Error and not ContractTorrentState.Removed &&
-            entry.Manager.HasMetadata && !entry.Manager.Complete);
-        var effectiveMetadataResolutionLimit = TorrentDownloadAdmissionPolicy.CalculateMetadataResolutionLimit(
-            maxActiveMetadataResolutions,
-            maxActiveDownloads,
-            resolvedDownloadDemand);
-
-        var candidates = managedTorrents.Where(entry => entry.Snapshot.DesiredState == TorrentDesiredState.Runnable)
-                                        .Where(entry => entry.Snapshot.State is not ContractTorrentState.Completed and
-                                                 not ContractTorrentState.Error and not ContractTorrentState.Removed
-                                         )
-                                        .Where(entry => !entry.Manager.HasMetadata && !entry.Manager.Complete)
-                                        .ToList();
-
-        var waitingCandidates = candidates.Where(entry => !IsManagerRunning(entry.Manager)).ToList();
-        var expiredActiveCandidates = candidates
-                                     .Where(entry => IsManagerRunning(entry.Manager))
-                                     .Where(entry => entry.Snapshot.MetadataResolutionAttemptStartedAtUtc is { } startedAt &&
-                                              now - startedAt >= TimeSpan.FromMinutes(metadataResolutionTimeSliceMinutes))
-                                     .OrderBy(entry => entry.Snapshot.MetadataResolutionAttemptStartedAtUtc)
-                                     .ThenBy(entry => entry.Snapshot.AddedAtUtc)
-                                     .ThenBy(entry => entry.Snapshot.TorrentId)
-                                     .Take(waitingCandidates.Count)
-                                     .ToList();
-
-        foreach (var (snapshot, manager) in expiredActiveCandidates)
-        {
-            var currentSnapshot = await torrentStateStore.GetAsync(snapshot.TorrentId, cancellationToken);
-            if (currentSnapshot is null || currentSnapshot.DesiredState != TorrentDesiredState.Runnable ||
-                currentSnapshot.MetadataResolutionAttemptStartedAtUtc is not { } startedAt ||
-                now - startedAt < TimeSpan.FromMinutes(metadataResolutionTimeSliceMinutes) ||
-                manager.HasMetadata || manager.Complete || !IsManagerRunning(manager))
-            {
-                continue;
-            }
-
-            await EnsureManagerStoppedAsync(manager, cancellationToken);
-            var queuedSnapshot = CreateQueuedSnapshot(CreateUpdatedSnapshot(currentSnapshot, manager, now), now);
-            queuedSnapshot.MetadataResolutionAttemptStartedAtUtc = null;
-            queuedSnapshot.MetadataResolutionLastYieldedAtUtc = now;
-            await torrentStateStore.UpdateAsync(queuedSnapshot, cancellationToken);
-            await torrentHistoryService.ObserveSnapshotAsync(queuedSnapshot, cancellationToken);
-
-            snapshot.State = ContractTorrentState.Queued;
-            snapshot.MetadataResolutionAttemptStartedAtUtc = null;
-            snapshot.MetadataResolutionLastYieldedAtUtc = now;
-
-            await activityLogService.TryWriteActivityLogAsync(
-                new ActivityLogWriteRequest
-                {
-                    Level = ActivityLogLevel.Information,
-                    Category = "engine",
-                    EventType = "torrent.metadata.resolution_yielded",
-                    Message = $"Metadata resolution for torrent '{snapshot.Name}' yielded its slot to queued work.",
-                    TorrentId = snapshot.TorrentId,
-                    ServiceInstanceId = serviceInstanceContext.ServiceInstanceId,
-                    DetailsJson = JsonSerializer.Serialize(new
-                    {
-                        snapshot.TorrentId,
-                        TorrentName = snapshot.Name,
-                        AttemptStartedAtUtc = startedAt,
-                        YieldedAtUtc = now,
-                        TimeSliceMinutes = metadataResolutionTimeSliceMinutes,
-                    }),
-                },
-                cancellationToken);
-        }
-
-        candidates = candidates
-                    .OrderBy(entry => IsManagerRunning(entry.Manager) ? 0 :
-                        entry.Snapshot.MetadataResolutionLastYieldedAtUtc is null ? 1 : 2)
-                    .ThenBy(entry => IsManagerRunning(entry.Manager) ?
-                        entry.Snapshot.MetadataResolutionAttemptStartedAtUtc ?? entry.Snapshot.AddedAtUtc :
-                        entry.Snapshot.MetadataResolutionLastYieldedAtUtc ?? entry.Snapshot.AddedAtUtc)
-                    .ThenBy(entry => entry.Snapshot.AddedAtUtc)
-                    .ThenBy(entry => entry.Snapshot.TorrentId)
-                    .ToList();
-
-        for (var index = 0; index < candidates.Count; index++)
-        {
-            var (snapshot, manager) = candidates[index];
-            var currentSnapshot = await torrentStateStore.GetAsync(snapshot.TorrentId, cancellationToken);
-            if (currentSnapshot is null || currentSnapshot.DesiredState == TorrentDesiredState.Paused ||
-                currentSnapshot.State is ContractTorrentState.Completed or ContractTorrentState.Error or
-                        ContractTorrentState.Removed)
-            {
-                continue;
-            }
-
-            if (index < effectiveMetadataResolutionLimit)
-            {
-                await EnsureManagerStartedAsync(manager, cancellationToken);
-
-                var updatedSnapshot = CreateUpdatedSnapshot(currentSnapshot, manager, now);
-                updatedSnapshot.State             =   ContractTorrentState.ResolvingMetadata;
-                updatedSnapshot.ErrorMessage      =   null;
-                updatedSnapshot.LastActivityAtUtc ??= now;
-                updatedSnapshot.MetadataResolutionAttemptStartedAtUtc ??= now;
-                await torrentStateStore.UpdateAsync(updatedSnapshot, cancellationToken);
-                await torrentHistoryService.ObserveSnapshotAsync(updatedSnapshot, cancellationToken);
-                continue;
-            }
-
-            if (IsManagerRunning(manager))
-            {
-                await EnsureManagerStoppedAsync(manager, cancellationToken);
-            }
-
-            var queuedSnapshot = CreateQueuedSnapshot(CreateUpdatedSnapshot(currentSnapshot, manager, now), now);
-            queuedSnapshot.MetadataResolutionAttemptStartedAtUtc = null;
-            await torrentStateStore.UpdateAsync(queuedSnapshot, cancellationToken);
-            await torrentHistoryService.ObserveSnapshotAsync(queuedSnapshot, cancellationToken);
-        }
-    }
-
     private async Task ReconcileSeedingQueueAsync(
         IReadOnlyList<(TorrentSnapshot Snapshot, TorrentManager Manager)> managedTorrents,
         RuntimeSettingsSnapshot                                            runtimeSettings,
@@ -2934,56 +2809,6 @@ public sealed class MonoTorrentEngineAdapter(ITorrentStateStore torrentStateStor
 
                 await SaveSnapshotAsync(updatedSnapshot, cancellationToken);
             }, cancellationToken);
-        }
-    }
-
-    private async Task ReconcileDownloadQueueAsync(
-        IReadOnlyList<(TorrentSnapshot Snapshot, TorrentManager Manager)> managedTorrents, int maxActiveDownloads,
-        DateTimeOffset                                                    now, CancellationToken cancellationToken)
-    {
-        var candidates = managedTorrents.Where(entry => entry.Snapshot.DesiredState == TorrentDesiredState.Runnable)
-                                        .Where(entry => entry.Snapshot.State is not ContractTorrentState.Completed and
-                                                 not ContractTorrentState.Error and not ContractTorrentState.Removed
-                                         )
-                                        .Where(entry => entry.Manager.HasMetadata && !entry.Manager.Complete)
-                                        .OrderBy(entry => entry.Snapshot.AddedAtUtc)
-                                        .ThenBy(entry => entry.Snapshot.TorrentId)
-                                        .ToList();
-
-        for (var index = 0; index < candidates.Count; index++)
-        {
-            var (snapshot, manager) = candidates[index];
-            var currentSnapshot = await torrentStateStore.GetAsync(snapshot.TorrentId, cancellationToken);
-            if (currentSnapshot is null || currentSnapshot.DesiredState == TorrentDesiredState.Paused ||
-                currentSnapshot.State is ContractTorrentState.Completed or ContractTorrentState.Error or
-                        ContractTorrentState.Removed)
-            {
-                continue;
-            }
-
-            if (index < maxActiveDownloads)
-            {
-                await EnsureManagerStartedAsync(manager, cancellationToken);
-
-                var updatedSnapshot = CreateUpdatedSnapshot(currentSnapshot, manager, now);
-                if (updatedSnapshot.State == ContractTorrentState.Queued && IsManagerRunning(manager))
-                {
-                    updatedSnapshot.ErrorMessage = null;
-                }
-
-                await torrentStateStore.UpdateAsync(updatedSnapshot, cancellationToken);
-                await torrentHistoryService.ObserveSnapshotAsync(updatedSnapshot, cancellationToken);
-                continue;
-            }
-
-            if (IsManagerRunning(manager))
-            {
-                await EnsureManagerStoppedAsync(manager, cancellationToken);
-            }
-
-            var queuedSnapshot = CreateQueuedSnapshot(CreateUpdatedSnapshot(currentSnapshot, manager, now), now);
-            await torrentStateStore.UpdateAsync(queuedSnapshot, cancellationToken);
-            await torrentHistoryService.ObserveSnapshotAsync(queuedSnapshot, cancellationToken);
         }
     }
 
@@ -3198,6 +3023,13 @@ public sealed class MonoTorrentEngineAdapter(ITorrentStateStore torrentStateStor
 
     private async Task HandleTorrentStateChangedAsync(Guid torrentId, TorrentStateChangedEventArgs eventArgs)
     {
+        // Routine transitions are already explained by TorrentCore's own events; only engine errors are logged here.
+        if (eventArgs.OldState != MonoTorrent.Client.TorrentState.Error &&
+            eventArgs.NewState != MonoTorrent.Client.TorrentState.Error)
+        {
+            return;
+        }
+
         try
         {
             var snapshot = await torrentStateStore.GetAsync(torrentId, CancellationToken.None);
@@ -3205,7 +3037,9 @@ public sealed class MonoTorrentEngineAdapter(ITorrentStateStore torrentStateStor
             await activityLogService.TryWriteActivityLogAsync(
                 new ActivityLogWriteRequest
                 {
-                    Level = ActivityLogLevel.Information,
+                    Level = eventArgs.NewState == MonoTorrent.Client.TorrentState.Error
+                        ? ActivityLogLevel.Warning
+                        : ActivityLogLevel.Information,
                     Category = "engine",
                     EventType = "torrent.engine.state_changed",
                     Message = $"Torrent engine state changed from '{eventArgs.OldState}' to '{eventArgs.NewState}'.",
@@ -4387,17 +4221,6 @@ public sealed class MonoTorrentEngineAdapter(ITorrentStateStore torrentStateStor
         ContractTorrentState                                                  state, DateTimeOffset now)
     {
         return state == ContractTorrentState.Seeding ? existingSeedingStartedAtUtc ?? now : existingSeedingStartedAtUtc;
-    }
-
-    private async Task<SeedingPolicyDecision> ShouldStopSeedingAsync(TorrentSnapshot snapshot, DateTimeOffset now,
-        CancellationToken                                                            cancellationToken)
-    {
-        var runtimeSettings = await runtimeSettingsService.GetEffectiveSettingsAsync(cancellationToken);
-
-        return SeedingPolicyEvaluator.Evaluate(
-            runtimeSettings.SeedingStopMode, runtimeSettings.SeedingStopRatio, runtimeSettings.SeedingStopMinutes,
-            snapshot.UploadedBytes, snapshot.TotalBytes, snapshot.SeedingStartedAtUtc, now
-        );
     }
 
     private async Task<SeedingPolicyApplicationResult> ApplySeedingPolicyIfNeededAsync(

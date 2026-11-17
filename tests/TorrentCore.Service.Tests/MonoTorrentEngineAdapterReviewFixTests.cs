@@ -248,6 +248,38 @@ public sealed class MonoTorrentEngineAdapterReviewFixTests
         }
     }
 
+    [Fact]
+    public async Task ManualMetadataReset_UpdatesHistoryImmediately()
+    {
+        var rootPath = CreateTempRootPath();
+        try
+        {
+            var store = new ControllableTorrentStateStore();
+            await using var factory = CreateFactory(rootPath, new TorrentExecutionGate(), store);
+            using var client = factory.CreateClient();
+            var torrentId = await AddMagnetAsync(client, InfoHashA, "Reset History");
+            await WaitForAsync(
+                async () => (await GetTorrentAsync(client, torrentId)).State == TorrentState.ResolvingMetadata,
+                TimeSpan.FromSeconds(10));
+            var before = await client.GetFromJsonAsync<TorrentCore.Contracts.History.TorrentHistoryDetailDto>(
+                $"api/history/by-torrent/{torrentId:D}");
+            await Task.Delay(TimeSpan.FromMilliseconds(1_100));
+
+            using (var resetResponse = await client.PostAsync($"api/torrents/{torrentId:D}/metadata/reset", null))
+            {
+                resetResponse.EnsureSuccessStatusCode();
+            }
+
+            var after = await client.GetFromJsonAsync<TorrentCore.Contracts.History.TorrentHistoryDetailDto>(
+                $"api/history/by-torrent/{torrentId:D}");
+            Assert.True(after!.LastUpdatedAt > before!.LastUpdatedAt);
+        }
+        finally
+        {
+            DeleteTempRootPath(rootPath);
+        }
+    }
+
     private const string InfoHashA = "1111111111111111111111111111111111111111";
     private const string InfoHashB = "2222222222222222222222222222222222222222";
     private const string InfoHashC = "3333333333333333333333333333333333333333";

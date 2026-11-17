@@ -1352,7 +1352,7 @@ public sealed class TorrentApiTests
     }
 
     [Fact]
-    public async Task MonoTorrentEngine_WritesEngineLifecycleLogs()
+    public async Task MonoTorrentEngine_RoutineStateTransitions_DoNotWriteStateChangeLogs()
     {
         await using var factory = CreateFactory(engineMode: TorrentEngineMode.MonoTorrent);
         using var httpClient = factory.CreateClient();
@@ -1362,14 +1362,19 @@ public sealed class TorrentApiTests
 
         var pauseResponse = await httpClient.PostAsync($"api/torrents/{torrent!.TorrentId}/pause", content: null);
         pauseResponse.EnsureSuccessStatusCode();
+        var resumeResponse = await httpClient.PostAsync($"api/torrents/{torrent.TorrentId}/resume", content: null);
+        resumeResponse.EnsureSuccessStatusCode();
 
+        // Pause and resume are logged by the operator actions; routine engine transitions add no rows.
         var logs = await WaitForAsync(
-            async () => await httpClient.GetFromJsonAsync<IReadOnlyList<ActivityLogEntryDto>>($"api/logs?take=100&torrentId={torrent.TorrentId}"),
-            entries => entries is not null && entries.Any(entry => entry.EventType == "torrent.engine.state_changed"),
+            async () => await httpClient.GetFromJsonAsync<IReadOnlyList<ActivityLogEntryDto>>($"api/logs?take=200&torrentId={torrent.TorrentId}"),
+            entries => entries is not null && entries.Count > 0,
             timeout: TimeSpan.FromSeconds(5));
+        await Task.Delay(TimeSpan.FromMilliseconds(500));
+        logs = await httpClient.GetFromJsonAsync<IReadOnlyList<ActivityLogEntryDto>>($"api/logs?take=200&torrentId={torrent.TorrentId}");
 
         Assert.NotNull(logs);
-        Assert.Contains(logs, log => log.Category == "engine" && log.EventType == "torrent.engine.state_changed");
+        Assert.DoesNotContain(logs, log => log.EventType == "torrent.engine.state_changed");
     }
 
     [Fact]

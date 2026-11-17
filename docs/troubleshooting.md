@@ -114,6 +114,7 @@ Inspect persistent activity logs for:
 - `runtime.monotorrent.cache_audit`
 - `runtime.tick.failed` (a repeating identical failure is logged once until a tick succeeds)
 - `torrent.sync.failed` (one torrent skipped for a tick; logged once per torrent and phase until it succeeds)
+- `torrent.engine.state_changed` (only when MonoTorrent enters or leaves its Error state)
 
 Use the logged subsystem and operation fields to distinguish synchronization-gate waits, MonoTorrent lifecycle work,
 callback execution, and storage phases before restarting the service. Recovery and connection summaries retain torrent
