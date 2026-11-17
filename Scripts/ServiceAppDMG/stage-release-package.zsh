@@ -20,7 +20,7 @@ SKIP_PDF=false
 REQUIRE_PDF=false
 CLEAN=false
 COMPONENT_VERSION="1.0.0"
-BUILD_NUMBER="16"
+BUILD_NUMBER="17"
 
 fail() { print -ru2 -- "[TorrentCore package staging] ERROR: $*"; exit 1; }
 

@@ -13,7 +13,7 @@ The legacy Blazor `TorrentCore.WebUI` is retired. Its source, app bundle, deploy
 have been removed. The managed installer and `install-launch-agents.zsh all` remove a remaining `com.torrentcore.webui`
 LaunchAgent; see [Legacy WebUI Retirement](#legacy-webui-retirement).
 
-Managed-app packaging identity: `1.0.0`, build `16` (first release without the legacy WebUI). Native macOS Release target identity: `1.1.0`, build `18`.
+Managed-app packaging identity: `1.0.0`, build `17` (build `16` was the first release without the legacy WebUI). Native macOS Release target identity: `1.1.0`, build `18`.
 
 Launch agent labels:
 
@@ -211,7 +211,7 @@ Gatekeeper, stapler-ticket, disk-image, checksum, and architecture verification 
 The package `release.json` records all managed-app checksums, the short change description, and the manual
 `/Applications/TorrentCore.app` target.
 
-The combined-package tooling sets managed-app version `1.0.0`, build `16` for `TorrentCoreService.app` and
+The combined-package tooling sets managed-app version `1.0.0`, build `17` for `TorrentCoreService.app` and
 `TorrentCoreWebUI2.app`. Native `TorrentCore.app` uses its own explicit Release
 `MARKETING_VERSION` and `CURRENT_PROJECT_VERSION` from the `TorrentCoreMac` Xcode target (currently `1.1.0`, build `18`).
 Staging stops if those values cannot be read or validated; it never substitutes the managed-app identity.
