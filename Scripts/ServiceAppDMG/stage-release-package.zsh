@@ -113,12 +113,9 @@ PY_NATIVE
 NATIVE_UI_VERSION="${NATIVE_UI_IDENTITY%%$'\n'*}"
 NATIVE_UI_BUILD_NUMBER="${NATIVE_UI_IDENTITY##*$'\n'}"
 
-if [[ "$INSTALLATION" == "Shared" ]]; then
-    RELEASE_ID="torrentcore.$RELEASE_DATE.$RELEASE_NAME"
-else
-    RELEASE_ID="torrentcore.$RELEASE_DATE.$INSTALLATION.$RELEASE_NAME"
-fi
-ARTIFACT_STEM="TorrentCore-$RELEASE_ID"
+# One release identity names the staging directory, DMG, volume, archive ZIP, and release.json releaseId.
+RELEASE_ID="TorrentCore.$RELEASE_DATE.${INSTALLATION:l}.$RELEASE_NAME"
+ARTIFACT_STEM="$RELEASE_ID"
 if [[ -z "$PACKAGE_ROOT" ]]; then
     [[ -n "$PACKAGE_DIR" ]] || PACKAGE_DIR="$DEPLOYMENTS_ROOT/TorrentCore-Deployments/$INSTALLATION"
     mkdir -p "$PACKAGE_DIR"

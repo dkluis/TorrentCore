@@ -156,16 +156,17 @@ not installation proof for the mini. Current package commands and their approval
 
 The combined DMG builder and managed-app deployer live under `Scripts/ServiceAppDMG`; they have no runtime dependency on the
 TVMaze repository and require no machine `live.json` manifest. Generation requires an installation target (`Dick`,
-`Tom`, or `Shared`) and a CPU choice. Dick and Tom retain installation-specific artifact names. Shared packages are
-reusable and omit the installation segment from the artifact name. No hostname catalog is packaged: installation paths
+`Tom`, or `Shared`) and a CPU choice. Every artifact name carries the lowercase installation segment; Shared packages
+remain reusable across installations. No hostname catalog is packaged: installation paths
 come from the current user's home, and apply requires the existing `~/TorrentCore` and `~/TorrentCore/Service` structure. New releases contain
 the Service and WebUI2 payloads under `payload/osx-arm64`, the signed native UI at the mounted root as `TorrentCore.app`,
 and an `Applications` link to `/Applications`. The deployer refuses non-Arm64 hosts and never installs or controls the
 native UI.
 
-Artifacts follow the established naming convention, for example
-`TorrentCore-torrentcore.2026.08.13.Dick.WebUIAlignment` for a specific installation or
-`TorrentCore-torrentcore.2026.08.14.deploy-patches` for Shared. A release is always staged first as a complete
+Artifacts are named `TorrentCore.<YYYY.MM.DD>.<installation>.<release-name>`, for example
+`TorrentCore.2026.11.18.shared.cleanup-and-bug-fixes` or `TorrentCore.2026.11.18.dick.<release-name>`. That one
+name is used for the staging directory, DMG, DMG volume, archive ZIP, and the `releaseId` in `release.json`;
+releases built before 2026.11.18 keep their older `TorrentCore-torrentcore.<date>...` names. A release is always staged first as a complete
 directory under `Deployments/TorrentCore-Deployments/<installation>`. The staged directory contains `README.md`,
 `README.pdf`, `Runbook.md`, `Runbook.pdf`, `plan.zsh`, `dry-run.zsh`, `backup.zsh`, `apply.zsh`, `verify.zsh`,
 `release.json`, both managed app payloads, package-root `RuntimeScripts/` helpers, and the native UI app. A stage-only command retains it for inspection.
@@ -186,7 +187,7 @@ Inspect that saved directory before building its DMG. After approval, create the
 
 ```bash
 ./Scripts/ServiceAppDMG/build-package-dmg.zsh \
-  --package-root /Volumes/CA-Desktop-HD-2/Development/Deployments/TorrentCore-Deployments/Shared/TorrentCore-torrentcore.2026.08.14.deploy-patches
+  --package-root /Volumes/CA-Desktop-HD-2/Development/Deployments/TorrentCore-Deployments/Shared/TorrentCore.2026.08.14.shared.deploy-patches
 ```
 
 After a DMG passes signing, notarization, stapling, final-path signature, Gatekeeper, image, and checksum verification,
