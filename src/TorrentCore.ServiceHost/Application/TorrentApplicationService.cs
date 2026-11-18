@@ -2,7 +2,9 @@
 
 using System.Reflection;
 using System.Text.Json;
+using Microsoft.AspNetCore.WebUtilities;
 using Microsoft.Extensions.Options;
+using Microsoft.Extensions.Primitives;
 using TorrentCore.Contracts;
 using TorrentCore.Contracts.Categories;
 using TorrentCore.Contracts.History;
@@ -535,12 +537,12 @@ public sealed class TorrentApplicationService(IHostEnvironment hostEnvironment,
         }
         catch (TorrentCore.Core.History.TorrentPayloadRejectedException exception)
         {
-            await LogFailureAsync("torrent", "torrent.add.failed", exception.Message, null, cancellationToken);
+            await LogAddFailureAsync("executable_payload_rejected", exception.Message, request.MagnetUri, cancellationToken);
             throw new ServiceOperationException("executable_payload_rejected", exception.Message, 409, nameof(request.MagnetUri));
         }
         catch (ServiceOperationException exception)
         {
-            await LogFailureAsync("torrent", "torrent.add.failed", exception.Message, null, cancellationToken);
+            await LogAddFailureAsync(exception.Code, exception.Message, request.MagnetUri, cancellationToken);
             throw;
         }
     }
@@ -772,6 +774,57 @@ public sealed class TorrentApplicationService(IHostEnvironment hostEnvironment,
                 ServiceInstanceId = serviceInstanceContext.ServiceInstanceId,
             }, cancellationToken
         );
+    }
+
+    private async Task LogAddFailureAsync(string code, string message, string? magnetUri,
+        CancellationToken                       cancellationToken)
+    {
+        var (name, infoHash) = DescribeMagnet(magnetUri);
+        await TryWriteActivityLogAsync(
+            new ActivityLogWriteRequest
+            {
+                Level             = ActivityLogLevel.Warning,
+                Category          = "torrent",
+                EventType         = "torrent.add.failed",
+                Message           = name is null ? message : $"Could not add torrent '{name}': {message}",
+                ServiceInstanceId = serviceInstanceContext.ServiceInstanceId,
+                DetailsJson = JsonSerializer.Serialize(
+                    new
+                    {
+                        Code     = code,
+                        Name     = name,
+                        InfoHash = infoHash,
+                    }
+                ),
+            }, cancellationToken
+        );
+    }
+
+    // Best-effort identity for failure logs only; admission parsing and validation stay in the engine adapters.
+    private static (string? Name, string? InfoHash) DescribeMagnet(string? magnetUri)
+    {
+        if (string.IsNullOrWhiteSpace(magnetUri) ||
+            !Uri.TryCreate(magnetUri.Trim(), UriKind.Absolute, out var uri) ||
+            !string.Equals(uri.Scheme, "magnet", StringComparison.OrdinalIgnoreCase))
+        {
+            return (null, null);
+        }
+
+        var query = QueryHelpers.ParseQuery(uri.Query);
+        var name = query.TryGetValue("dn", out var names) && !StringValues.IsNullOrEmpty(names) &&
+                   !string.IsNullOrWhiteSpace(names[0]) ? names[0]!.Trim() : null;
+
+        string? infoHash = null;
+        if (query.TryGetValue("xt", out var exactTopics))
+        {
+            const string prefix = "urn:btih:";
+            infoHash = exactTopics
+                      .Where(topic => topic is not null && topic.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
+                      .Select(topic => topic![prefix.Length..].Trim().ToUpperInvariant())
+                      .FirstOrDefault(hash => hash.Length is 32 or 40);
+        }
+
+        return (name, infoHash);
     }
 
     private async Task TryWriteActivityLogAsync(ActivityLogWriteRequest request, CancellationToken cancellationToken)

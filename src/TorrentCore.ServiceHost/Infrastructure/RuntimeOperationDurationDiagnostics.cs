@@ -99,7 +99,8 @@ public sealed class RuntimeOperationDurationDiagnostics(
         return activityLogService.TryWriteActivityLogAsync(
             new ActivityLogWriteRequest
             {
-                Level = outcome == "succeeded" ? ActivityLogLevel.Information : ActivityLogLevel.Warning,
+                Level = outcome is "succeeded" or "dispatched" ? ActivityLogLevel.Information :
+                        ActivityLogLevel.Warning,
                 Category = "runtime",
                 EventType = "runtime.callback.dispatch_completed",
                 Message = $"Completion callback dispatch for torrent '{torrentName}' {outcome} in {duration.TotalMilliseconds:F0} ms.",

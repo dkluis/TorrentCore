@@ -4325,6 +4325,53 @@ public sealed class TorrentApiTests
         }
     }
 
+    [Fact]
+    public async Task AddMagnet_DuplicateFailureLog_IdentifiesTheSubmittedTorrent()
+    {
+        const string infoHash = "EEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEE";
+        await using var factory = CreateFactory();
+        using var httpClient = factory.CreateClient();
+        (await AddMagnetAsync(httpClient, infoHash, "Original Release")).EnsureSuccessStatusCode();
+
+        var duplicateResponse = await AddMagnetAsync(httpClient, infoHash, "Resubmitted Release");
+        Assert.Equal(HttpStatusCode.Conflict, duplicateResponse.StatusCode);
+
+        var logs = await httpClient.GetFromJsonAsync<IReadOnlyList<ActivityLogEntryDto>>(
+            "api/logs?take=50&eventType=torrent.add.failed"
+        );
+        var entry = Assert.Single(logs!);
+        Assert.Equal("Warning", entry.Level);
+        Assert.Contains("Resubmitted Release", entry.Message);
+        Assert.Contains("same info hash already exists", entry.Message);
+        Assert.NotNull(entry.DetailsJson);
+        using var details = JsonDocument.Parse(entry.DetailsJson!);
+        Assert.Equal("duplicate_magnet", details.RootElement.GetProperty("Code").GetString());
+        Assert.Equal("Resubmitted Release", details.RootElement.GetProperty("Name").GetString());
+        Assert.Equal(infoHash, details.RootElement.GetProperty("InfoHash").GetString());
+    }
+
+    [Fact]
+    public async Task AddMagnet_InvalidMagnetFailureLog_StillWritesWithoutTorrentIdentity()
+    {
+        await using var factory = CreateFactory();
+        using var httpClient = factory.CreateClient();
+
+        var response = await httpClient.PostAsJsonAsync("api/torrents", new AddMagnetRequest
+        {
+            MagnetUri = "not-a-magnet",
+        });
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+
+        var logs = await httpClient.GetFromJsonAsync<IReadOnlyList<ActivityLogEntryDto>>(
+            "api/logs?take=50&eventType=torrent.add.failed"
+        );
+        var entry = Assert.Single(logs!);
+        using var details = JsonDocument.Parse(entry.DetailsJson!);
+        Assert.Equal("invalid_magnet", details.RootElement.GetProperty("Code").GetString());
+        Assert.Equal(JsonValueKind.Null, details.RootElement.GetProperty("Name").ValueKind);
+        Assert.Equal(JsonValueKind.Null, details.RootElement.GetProperty("InfoHash").ValueKind);
+    }
+
     private static WebApplicationFactory<Program> CreateFactory(
         TorrentEngineMode engineMode = TorrentEngineMode.Fake,
         string? downloadPath = null,

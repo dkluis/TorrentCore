@@ -109,7 +109,7 @@ Inspect persistent activity logs for:
 - `runtime.metadata.reset_completed`
 - `runtime.metadata.reset_failed`
 - `runtime.metadata.reset_recreate_retry`
-- `runtime.callback.dispatch_completed`
+- `runtime.callback.dispatch_completed` (Information when the callback launched; Warning only when it failed to launch)
 - `runtime.connection.activity_summary`
 - `runtime.monotorrent.cache_audit`
 - `runtime.tick.failed` (a repeating identical failure is logged once until a tick succeeds)
@@ -125,6 +125,8 @@ that lifecycle gate or an older deployment.
 For broad snapshot-phase delays, compare `torrent_snapshot_read`, `torrent_snapshot_projection`,
 `torrent_finalization_visibility_probe`, and `torrent_snapshot_write` (which includes the history update and only runs
 when a torrent changed) before attributing the whole phase to SQLite.
+A rejected add writes `torrent.add.failed` with the submitted torrent's name in the message and the rejection
+`Code`, `Name`, and `InfoHash` in its details; `duplicate_magnet` means that info hash is already on this host.
 A torrent in `Error` that cannot be paused, resumed, or refreshed (404) failed to load into the engine. Remove it, or
 restart the service to retry loading it; removal deletes incomplete data and keeps a completed torrent's data.
 Final-payload visibility checks use deduplicated per-torrent background probes. A slow

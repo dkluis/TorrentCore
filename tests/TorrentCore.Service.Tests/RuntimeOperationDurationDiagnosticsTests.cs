@@ -101,6 +101,33 @@ public sealed class RuntimeOperationDurationDiagnosticsTests
         );
     }
 
+    [Theory]
+    [InlineData("succeeded", ActivityLogLevel.Information)]
+    [InlineData("dispatched", ActivityLogLevel.Information)]
+    [InlineData("launch_failed", ActivityLogLevel.Warning)]
+    public async Task WriteCallbackDispatchCompletedAsync_UsesWarningOnlyForFailedDispatches(
+        string outcome,
+        ActivityLogLevel expectedLevel)
+    {
+        var activityLogService = new RecordingActivityLogService();
+        var diagnostics = new RuntimeOperationDurationDiagnostics(
+            activityLogService,
+            new ServiceInstanceContext()
+        );
+
+        await diagnostics.WriteCallbackDispatchCompletedAsync(
+            TimeSpan.FromMilliseconds(55),
+            outcome,
+            Guid.NewGuid(),
+            "Example",
+            "TV"
+        );
+
+        var entry = Assert.Single(activityLogService.Writes);
+        Assert.Equal("runtime.callback.dispatch_completed", entry.EventType);
+        Assert.Equal(expectedLevel, entry.Level);
+    }
+
     private sealed class RecordingActivityLogService : IActivityLogService
     {
         private readonly ConcurrentQueue<ActivityLogWriteRequest> _writes = new();
