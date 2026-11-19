@@ -10,6 +10,7 @@
 - `docs/troubleshooting.md`: operator troubleshooting guidance
 - `docs/testing.md`: build and test commands plus test expectations
 - `docs/deployment.md`: deploy, launch-agent, network, and runtime operations
+- `docs/work-queue.md`: unfinished, deferred, and pending-validation work; start here when choosing the next task
 - `docs/decisions/`: short current decision records and extracted appendices
 - `docs/archive/`: historical plans and completed workstreams; not active source of truth
 
