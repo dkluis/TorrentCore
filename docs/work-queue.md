@@ -50,6 +50,12 @@ maintainability work without an immediate blocker), `Low` (optional capability, 
 | IMP-002 | Low | Deferred | Diagnostic quality: manager count and synchronization-phase summaries in minute timing records, and queue-diagnostic state that verifies priority, hold, and automatic yield without relying on the UI. The callback-dispatch level part is done (`214f077`). See [Improvement Options](./improvement-options.md#diagnostic-quality). | Pick up when a diagnosis needs it. |
 | WEB-001 | Low | On hold | A self-contained TorrentCore overview website for potential users is finished (general APIs and callbacks, no TVMaze). Private publication was blocked on 2026-11-07: no working publish route or hosted URL. The page is not in this repository. | Preserve the page; do not rebuild it. Resume when a publication route exists. |
 
+## User Interface
+
+| ID | Priority | Status | Work | Next action |
+| --- | --- | --- | --- | --- |
+| UI-001 | Medium | Ready | Gap analysis and overhaul of TorrentCore Native and WebUI2 against the [Native UI Baseline](https://github.com/dkluis/TVMaze/blob/master/docs/native-ui-baseline.md), accepted 2026-12-03 (TVMaze UI-009). Includes the colour scheme, the date and time rule, and the Dashboard concepts, so TorrentCore's Dashboard uses the same concepts as TVMaze's. | Agree the approach with the operator, as for the TVMaze Native review: inventory, walkthrough, findings, dispositions, fix slices. |
+
 ## Completed Recently
 
 | Date | Item | Result |

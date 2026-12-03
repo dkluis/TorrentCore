@@ -106,6 +106,15 @@ Duration diagnostics:
 
 See [docs/deployment.md](deployment.md) for the full runtime and deployment model.
 
+## UI Baseline
+
+TorrentCore Native and WebUI2 follow the [Native UI Baseline](https://github.com/dkluis/TVMaze/blob/master/docs/native-ui-baseline.md) in the TVMaze repository, accepted by the
+operator on 2026-12-03 as the master UI baseline for all TVMaze and TorrentCore UIs (TVMaze UI-009). It sets the
+operator rules (colours, text size, controls, tables, dates and times, overlays, layout, Dashboard concepts, feedback
+and wording), the API boundary, and the code-component rules. Its component names are TVMaze Native's: TorrentCore
+follows the rules, recoded in its own code, and shares no code or components with TVMaze. This repository links to the
+baseline and keeps no copy of it. Aligning TorrentCore with it is [work-queue](./work-queue.md) item UI-001.
+
 ## WebUI2
 
 Build only the new host and its referenced client projects:
