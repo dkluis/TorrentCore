@@ -2,21 +2,23 @@
 
 ## Purpose And Status
 
-Review TorrentCore Native and WebUI2 against the
+Review TorrentCore Native against the
 [Native UI Baseline](https://github.com/dkluis/TVMaze/blob/master/docs/native-ui-baseline.md) (accepted 2026-12-03,
-TVMaze D-35), then fix the gaps in small slices. The process follows TVMaze UI-009
-([progress](https://github.com/dkluis/TVMaze/blob/master/docs/decisions/native-ui-baseline-progress.md),
+TVMaze D-35), then fix the gaps in small slices. WebUI2 changes only when an API change needs it (D-08). The
+process follows TVMaze UI-009 ([progress](https://github.com/dkluis/TVMaze/blob/master/docs/decisions/native-ui-baseline-progress.md),
 [inventory](https://github.com/dkluis/TVMaze/blob/master/docs/decisions/native-ui-baseline-inventory.md),
 [findings](https://github.com/dkluis/TVMaze/blob/master/docs/decisions/native-ui-baseline-findings.md)). Work-queue
 item: [UI-001](../work-queue.md#user-interface).
 
-Status: **P1 in progress.** Native first pass recorded (source only); WebUI2 inventory not started. Branch
-`ui/baseline-alignment` from `main` at `cf62fcd`; nothing committed.
+Status: **P1 in progress.** Native first pass recorded (source only), awaiting operator review. Branch
+`ui/baseline-alignment` from `main` at `cf62fcd`; first commit `1f15e58`; not pushed or merged.
 
 ## Scope
 
-- In scope: TorrentCore Native (`clients/apple/Apps/TorrentCoreMac` and `clients/apple/Packages/TorrentCoreKit`) and
-  WebUI2 (`src/TorrentCore.WebUI2/Client`). Out of scope: `TorrentCoreMobile`.
+- In scope: TorrentCore Native (`clients/apple/Apps/TorrentCoreMac` and `clients/apple/Packages/TorrentCoreKit`).
+  Out of scope: `TorrentCoreMobile`.
+- WebUI2 (`src/TorrentCore.WebUI2/Client`) changes only when a UI-001 API change needs it; its other alignment with
+  the baseline is later work (D-08).
 - The baseline lives in the TVMaze repository; this repository keeps no copy. TorrentCore-specific notes only here.
   Rule changes go back to the TVMaze baseline after the operator agrees.
 - The Dashboard uses the baseline's Dashboard concepts; the contents are TorrentCore's own.
@@ -30,18 +32,19 @@ TVMaze decisions are cited as "TVMaze D-##" so the two number sets do not mix.
 | ID | Date | Decision |
 | --- | --- | --- |
 | D-01 | 2026-12-04 | The work is recorded in this one document (decisions, inventory, findings with dispositions, slice log), linked from UI-001. |
-| D-02 | 2026-12-04 | Native first. Each fix then brings WebUI2 in line, in the same slice or right after. WebUI2 follows Native functionality and the TVMaze WebUI-2 table and overlay patterns. |
+| D-02 | 2026-12-04 | Native first. Each fix then brings WebUI2 in line, in the same slice or right after. WebUI2 follows Native functionality and the TVMaze WebUI-2 table and overlay patterns. Replaced by D-08. |
 | D-03 | 2026-12-04 | `TorrentCoreMobile` is out of scope. |
 | D-04 | 2026-12-04 | The Dashboard uses the same concepts as the TVMaze Dashboard (baseline, Dashboard section). |
 | D-05 | 2026-12-04 | Walkthrough screenshots come from Production, looking only; anything changed to see a behaviour is put back. |
 | D-06 | 2026-12-04 | Phases P1–P6 as in TVMaze UI-009. P4 slices are built, deployed, and verified in Production one at a time. |
 | D-07 | 2026-12-04 | Operator approved this document's outline. Numbering: decisions `D-##`, candidates `R-##` (reuse), `A-##` (API boundary), `B-##` (operator behaviour), findings `TUI-###`. |
+| D-08 | 2026-12-04 | WebUI2 is updated only when a UI-001 API change needs it, so it keeps working with the API. All other WebUI2 alignment with the baseline is done later, as a separate gap analysis. This is how TVMaze handled WebUI-2: it was kept up to date with every TVMaze API change during UI-009, and the rest of its alignment is TVMaze UI-015 (operator). Replaces D-02. |
 
 ## Phases
 
 | Phase | Activity | Output | Status |
 | --- | --- | --- | --- |
-| P1 | Inventory both UIs from source, screen by screen, against the baseline | [P1 Inventory](#p1-inventory) | In progress: Native first pass done; WebUI2 not started |
+| P1 | Inventory Native from source, screen by screen, against the baseline | [P1 Inventory](#p1-inventory) | In progress: Native first pass done, awaiting operator review |
 | P2 | Walkthrough using the operator's Production screenshots | [P2 Walkthrough](#p2-walkthrough) | Not started |
 | P3 | Findings, each with a disposition the operator agrees one at a time | [P3 Findings](#p3-findings) | Not started |
 | P4 | Small fix slices, each built, deployed, and verified in Production before the next | [P4 Fix Slices](#p4-fix-slices) | Not started |
@@ -157,7 +160,8 @@ Code components (`R-##`):
 
 ### WebUI2
 
-Not started. Input: the WebUI2 review decisions the operator tabled on 2026-11-18 until an all-UI review.
+Not inventoried (D-08). A slice that changes the API lists the WebUI2 callers it updates. The WebUI2 review decisions
+the operator tabled on 2026-11-18 are input to the later WebUI2 gap analysis.
 
 ## P2 Walkthrough
 
@@ -189,7 +193,7 @@ Not started. Proposed baseline changes to take back to TVMaze are listed here.
 
 ## P6 Acceptance And Follow-ups
 
-Not started.
+Not started. Planned follow-up: a WebUI2 gap analysis against the baseline (D-08).
 
 ## Open Questions
 
@@ -200,3 +204,4 @@ None yet.
 | Date | Entry |
 | --- | --- |
 | 2026-12-04 | Read the baseline and the TVMaze UI-009 documents. Operator approved this document's outline (D-07). P1 Native first pass recorded from source: 25 behaviour, 4 API-boundary, and 3 reuse candidates. Scan items S10–S12, S16, S22, and S23 recorded as TUI-001–TUI-006. No code changed. |
+| 2026-12-04 | Committed on the branch as `1f15e58` (operator approved). Operator decision D-08: WebUI2 changes only when an API change needs it; other WebUI2 alignment is later work. The P1 WebUI2 inventory is dropped. |
