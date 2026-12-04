@@ -1,0 +1,202 @@
+# UI Baseline Alignment (UI-001)
+
+## Purpose And Status
+
+Review TorrentCore Native and WebUI2 against the
+[Native UI Baseline](https://github.com/dkluis/TVMaze/blob/master/docs/native-ui-baseline.md) (accepted 2026-12-03,
+TVMaze D-35), then fix the gaps in small slices. The process follows TVMaze UI-009
+([progress](https://github.com/dkluis/TVMaze/blob/master/docs/decisions/native-ui-baseline-progress.md),
+[inventory](https://github.com/dkluis/TVMaze/blob/master/docs/decisions/native-ui-baseline-inventory.md),
+[findings](https://github.com/dkluis/TVMaze/blob/master/docs/decisions/native-ui-baseline-findings.md)). Work-queue
+item: [UI-001](../work-queue.md#user-interface).
+
+Status: **P1 in progress.** Native first pass recorded (source only); WebUI2 inventory not started. Branch
+`ui/baseline-alignment` from `main` at `cf62fcd`; nothing committed.
+
+## Scope
+
+- In scope: TorrentCore Native (`clients/apple/Apps/TorrentCoreMac` and `clients/apple/Packages/TorrentCoreKit`) and
+  WebUI2 (`src/TorrentCore.WebUI2/Client`). Out of scope: `TorrentCoreMobile`.
+- The baseline lives in the TVMaze repository; this repository keeps no copy. TorrentCore-specific notes only here.
+  Rule changes go back to the TVMaze baseline after the operator agrees.
+- The Dashboard uses the baseline's Dashboard concepts; the contents are TorrentCore's own.
+- Walkthrough screenshots come from Production (CA-Desktop), looking only. If something must change to see a
+  behaviour, it is put back.
+
+## Agreed Decisions
+
+TVMaze decisions are cited as "TVMaze D-##" so the two number sets do not mix.
+
+| ID | Date | Decision |
+| --- | --- | --- |
+| D-01 | 2026-12-04 | The work is recorded in this one document (decisions, inventory, findings with dispositions, slice log), linked from UI-001. |
+| D-02 | 2026-12-04 | Native first. Each fix then brings WebUI2 in line, in the same slice or right after. WebUI2 follows Native functionality and the TVMaze WebUI-2 table and overlay patterns. |
+| D-03 | 2026-12-04 | `TorrentCoreMobile` is out of scope. |
+| D-04 | 2026-12-04 | The Dashboard uses the same concepts as the TVMaze Dashboard (baseline, Dashboard section). |
+| D-05 | 2026-12-04 | Walkthrough screenshots come from Production, looking only; anything changed to see a behaviour is put back. |
+| D-06 | 2026-12-04 | Phases P1–P6 as in TVMaze UI-009. P4 slices are built, deployed, and verified in Production one at a time. |
+| D-07 | 2026-12-04 | Operator approved this document's outline. Numbering: decisions `D-##`, candidates `R-##` (reuse), `A-##` (API boundary), `B-##` (operator behaviour), findings `TUI-###`. |
+
+## Phases
+
+| Phase | Activity | Output | Status |
+| --- | --- | --- | --- |
+| P1 | Inventory both UIs from source, screen by screen, against the baseline | [P1 Inventory](#p1-inventory) | In progress: Native first pass done; WebUI2 not started |
+| P2 | Walkthrough using the operator's Production screenshots | [P2 Walkthrough](#p2-walkthrough) | Not started |
+| P3 | Findings, each with a disposition the operator agrees one at a time | [P3 Findings](#p3-findings) | Not started |
+| P4 | Small fix slices, each built, deployed, and verified in Production before the next | [P4 Fix Slices](#p4-fix-slices) | Not started |
+| P5 | TorrentCore notes and gap list | [P5 Notes And Gap List](#p5-notes-and-gap-list) | Not started |
+| P6 | Operator acceptance and work-queue follow-ups | [P6 Acceptance](#p6-acceptance-and-follow-ups) | Not started |
+
+Working rules are in [AGENTS.md](../../AGENTS.md), [deployment](../deployment.md), and [testing](../testing.md).
+
+## P1 Inventory
+
+**Evidence level: source only** (branch `ui/baseline-alignment` at `cf62fcd`). Numbered items are candidates, not
+findings; P3 decides them with the operator. Paths below are relative to `clients/apple/Apps/TorrentCoreMac` unless
+they start with `Packages/`.
+
+### Native: App Structure
+
+| Part | Location | Role | Size |
+| --- | --- | --- | --- |
+| App target | `clients/apple/Apps/TorrentCoreMac` | SwiftUI shell, views, table helpers | 13 files, about 10,450 lines |
+| `TorrentCoreAPI` | `Packages/TorrentCoreKit/Sources/TorrentCoreAPI` | Client facade over the service HTTP contract, models | 8 files |
+| `TorrentCoreFeatures` | `Packages/TorrentCoreKit/Sources/TorrentCoreFeatures` | `TorrentCoreFeatureSession` (connection, refresh, actions), presentation, help catalog, profiles | 10 files |
+| Version | Xcode project | Native `1.1.0` (18) | |
+
+One window: navigation sidebar (fixed 220 pt), toolbar, content, and a connection status bar. Minimum size
+1,000 × 650, default 1,580 × 760. An environment bar (Production blue, Test red) sits under the title bar. Every
+read and action goes through `TorrentCoreFeatureSession` to the TorrentCore service API.
+
+### Native: Screens
+
+| Destination | Sections, overlays, sheets | Source | Session resources and actions |
+| --- | --- | --- | --- |
+| Dashboard | Groups: Service, VPN Connection, Current Transfer, Torrent States, Capacity & Startup Recovery, Recent Lifecycle Events | `TorrentCoreMacDashboardView.swift` | host status, dashboard lifecycle |
+| Torrents | Torrent overlay; Peers and Trackers sheets; Add Magnet sheet (toolbar) | `TorrentCoreMacTorrentsView.swift`, `TorrentCoreMacTorrentDiagnosticsView.swift` | torrents, torrent detail, peers, trackers, categories · `addMagnet`, `pause`, `resume`, `makeNext`, `hold`, `releaseHold`, `resumeNext`, `resumeOnHold`, `refreshMetadata`, `resetMetadataSession`, `retryCompletionCallback`, `remove` |
+| History | History overlay; abandoned-records bar | `TorrentCoreMacHistoryView.swift` | history, history detail, abandoned history, `refreshHistoryFilterOptions` |
+| Logs | Log overlay | `TorrentCoreMacLogsView.swift` | logs, `refreshActivityLogFilterOptions` · `deleteOrphanedLogs` |
+| Service Settings | Groups: Downloads, Seeding & Cleanup, Metadata Recovery, Engine, VPN Egress, Diagnostics, Completion Callback, Categories, Cleanup | `TorrentCoreMacServiceSettingsView.swift` | runtime settings, categories · `updateRuntimeSettings`, `updateCategory`, `restartService`, `cleanupLogs`, `cleanupHistory`, `deleteOrphanedLogs` |
+| Connection | Profile list and editor | `TorrentCoreMacConnectionView.swift` | `testConnection` · profile add/update/remove/select (local and Keychain) |
+| App Settings (⌘,) | Appearance, Refresh, Connections | `TorrentCoreMacSettingsView.swift` | local preferences only |
+
+### Native: Components Against The Baseline
+
+| Baseline component (TVMaze name) | TorrentCore Native today |
+| --- | --- |
+| `TVMazeMacTheme` | None; system accent plus literal colours |
+| `tvMazeFont`, `TVMazeMacText` | None; no Text Size setting |
+| `TVMazeMacTableColumnSizing` | None |
+| `pageSizes`, `TVMazeMacPaginationBar` | `TorrentCoreMacTableSupport.pageSizes`, `TorrentCoreMacPaginationBar`; also `TorrentCoreTorrentPageSize` in the Kit |
+| `TVMazeMacEmptyResults` | None; per-view `ContentUnavailableView` |
+| `TVMazeMacFilterButtons` | None; per-view buttons |
+| `TVMazeMacDateTimeFilter` | None; per-view checkbox plus `DatePicker` |
+| `TVMazeMacDisplayFormatter`, `TVMazeMacDurationFormatter` | `TorrentCoreDisplayFormatter` (Kit); no duration formatter |
+| `TVMazeMacTableExport` | `TorrentCoreMacTableExport` |
+| `TVMazeMacCheckbox` | None |
+| `TVMazeMacOverlayTitle`, `TVMazeMacRelatedData`, `TVMazeMacOverlayActions` | None; each overlay builds its own |
+| `TVMazeMacCopyableValue` | `TorrentCoreMacCopyableDetailRow` |
+| `tvMazeHelp` | None; `TorrentCoreMacHelpButton` (popover) and `.help` |
+| `tvMazeToast` | `torrentCoreToast` |
+| `TVMazeMacSectionSplit`, `TVMazeMacStackedSplit` | None |
+| `allowedValues` | None |
+| (no TVMaze equivalent) | `torrentCoreTrailingOverlay` (resizable overlay), `TorrentCoreMacPhaseBanner`, `TorrentCoreMacSortEditor`, `TorrentCoreMacProcessingPausedOverlay` |
+
+### Native: Candidates
+
+Operator behaviour (`B-##`):
+
+| ID | Baseline section | Candidate | Source | Related |
+| --- | --- | --- | --- | --- |
+| B-01 | Colours | No colour definition and no accent colour asset, so the accent is the Mac's own accent; filter bars force `.tint(.orange)`; about 30 literal colours in views. Table style is not set, so tables probably keep row stripes (P2 to confirm). | `TorrentCoreMacTorrentsView.swift:716`, `TorrentCoreMacHistoryView.swift:613`, `TorrentCoreMacLogsView.swift:472` | S23 |
+| B-02 | Text Size | No Text Size setting or View menu commands; two fixed font sizes. | `TorrentCoreMacComponents.swift:91`, `TorrentCoreMacHelp.swift:14` | |
+| B-03 | Controls | Yes/no settings in grouped Forms show as switches: every Service Settings yes/no field (one also sets `.switch` explicitly) and App Settings Auto Refresh. Category rows already use checkboxes. | `TorrentCoreMacServiceSettingsView.swift:442`, `:515`, `:582`, `:622`–`:626`, `:664`, `:681`; `TorrentCoreMacSettingsView.swift:60` | S11 |
+| B-04 | Controls | Make Next, Hold, Release Hold, Resume Next, and Resume on Hold are hidden when not available instead of greyed with a reason. Other overlay and toolbar actions are greyed without a reason; Add Magnet's hover note does not say why it is unavailable. | `TorrentCoreMacTorrentsView.swift:1783`–`1799`; `TorrentCoreMacContentView.swift:428`–`437` | |
+| B-05 | Tables | Rows are 25, 50, 100, 250; the baseline is 25, 50, 100, 250, 1000, 5000. Defined twice. | `TorrentCoreMacTableSupport.swift:6`; `Packages/.../TorrentCorePresentation.swift` (`TorrentCoreTorrentPageSize`) | S1, R-01 |
+| B-06 | Tables | Empty results have only the "No … Match" form; Torrents also has "No Torrents". The two-form message is not used. | `TorrentCoreMacTorrentsView.swift:1059`–`1080`, `TorrentCoreMacHistoryView.swift:415`, `TorrentCoreMacLogsView.swift:244` | |
+| B-07 | Tables | Refresh: the toolbar Refresh (⌘R) exists, but it does not turn into a spinner and the status bar shows no last-refreshed time. Views have their own Refresh buttons (Dashboard empty state, Torrents unavailable state, Processing Paused, Peers, Trackers). An auto-refresh interval menu sits in the toolbar. | `TorrentCoreMacContentView.swift:414`–`426`, `:528`–`572`; `TorrentCoreMacDashboardView.swift:436`; `TorrentCoreMacTorrentsView.swift:1093`; `TorrentCoreMacComponents.swift:108`; `TorrentCoreMacTorrentDiagnosticsView.swift:332`, `:700` | S8 |
+| B-08 | Tables | Table state: Torrents saves its State, Category, and Reason filters but not its search text; History and Logs filters live in shell memory only, so they are lost on restart; the Service Settings group resets to Downloads when the view is left. Page size, sort, columns, and overlay width are saved. Selection is kept by the shell. | `TorrentCoreMacTorrentsView.swift:319`–`343`, `TorrentCoreMacContentView.swift:122`–`127`, `TorrentCoreMacServiceSettingsView.swift:113` | |
+| B-09 | Tables | Filter bars: Torrents filters as the operator types and has only Reset Filters; History has Search, Clear Filters, and Reset Filters in the middle of the first of three rows; Logs puts a destructive Delete Orphaned in the filter bar. Picker labels sit beside the field; text fields show their label only as hint text. | `TorrentCoreMacTorrentsView.swift:631`–`717`, `TorrentCoreMacHistoryView.swift:500`–`614`, `TorrentCoreMacLogsView.swift:459`–`466` | S4, S13, S15 |
+| B-10 | Tables | Column minimum widths are 50–220 pt, and nothing stops SwiftUI from resizing columns on its own (TVMaze slice 15c). | `TorrentCoreMacTorrentsView.swift:760`–`800` | |
+| B-11 | Tables | History loads up to 500 rows with no note when the list reaches that limit; Logs has the note. | `TorrentCoreMacHistoryView.swift:295`; `TorrentCoreMacLogsView.swift:219`–`230` | S2 |
+| B-12 | Dates and Times | All timestamps go through one formatter that shows `M/d/yyyy h:mm AM` without seconds. | `Packages/.../TorrentCorePresentation.swift:178`–`193` | S10 |
+| B-13 | Dates and Times | Filters: History uses date-only From/Through with checkboxes; Logs uses a checkbox plus the system `DatePicker`. Neither is one control per bound with the `00:00:00` / `23:59:59` defaults. | `TorrentCoreMacHistoryView.swift:565`–`585`, `TorrentCoreMacLogsView.swift:436`–`456` | S3, S14 |
+| B-14 | Dates and Times | Peer durations use abbreviated units (`1h 5m`), not `HH:mm:ss`. Exports write UTC ISO timestamps, not local `yyyy-MM-dd HH:mm:ss`. | `TorrentCoreMacTorrentDiagnosticsView.swift:964`–`970`; `TorrentCoreMacTableSupport.swift:323`–`329` | |
+| B-15 | Overlays and Fields | Overlay titles: Torrents has the name and a "State • Category" subtitle (baseline joins with " · "); History has the name and no subtitle; Logs uses the event type. | `TorrentCoreMacTorrentsView.swift:1736`–`1759`, `TorrentCoreMacHistoryView.swift:1057`–`1063`, Logs overlay | S17 |
+| B-16 | Overlays and Fields | No "Related Data" group: Torrents shows Peers, Trackers, History, and Logs mid-overlay after Pause and Resume; History has "Show in Torrents" at the bottom; Logs has Show Torrent and Show History after the fields. Pause and Resume sit at the top instead of in an Actions group at the bottom. "Recovery Actions" and "Remove" are already at the bottom. | `TorrentCoreMacTorrentsView.swift:1771`–`1882`, `TorrentCoreMacHistoryView.swift:1166`–`1175` | S18, S19 |
+| B-17 | Overlays and Fields | Info Hash has no Copy button (Torrent ID and Service Instance ID do). | `TorrentCoreMacTorrentsView.swift:2027`–`2030` | S20 |
+| B-18 | Overlays and Fields | Hover notes inside overlays use `.help`, which TVMaze found does not show over a table (NUI-066). | `TorrentCoreMacTorrentsView.swift:1775`–`1881` | |
+| B-19 | Overlays and Fields | Overlay fields use `LabeledContent` with right-aligned values. | `TorrentCoreMacComponents.swift` (`TorrentCoreMacDetailRow`) | S22 |
+| B-20 | Overlays and Fields | Missing values show as `--`; the baseline uses `—` (TVMaze NUI-056). | `Packages/.../TorrentCorePresentation.swift`, views | S9 |
+| B-21 | Overlays and Fields | History shows raw codes: Outcome and Removal Kind as the raw value, Removal Reason as stored (for example `automatic_cleanup`). | History overlay, `TorrentCoreMacHistoryView.swift` (`historyInspector`) | S16 |
+| B-22 | Layout | The Service Settings section sidebar is fixed at 210 pt (baseline: starts at 190, operator drags 140–320, remembered). | `TorrentCoreMacServiceSettingsView.swift:145` | |
+| B-23 | Layout | Connection has no heading or description; Service Settings has both. Connection shows "Service Address" as the row label and again as the field's hint text. | `TorrentCoreMacConnectionView.swift:73`–`85` | S5, S12 |
+| B-24 | Dashboard | No attention bars: the processing-paused and VPN recovery messages are orange text inside the VPN group. Metric cards do not open their views. Cards use an adaptive grid, so their widths change with the window; card text is not one size up. | `TorrentCoreMacDashboardView.swift:201`–`212`, `:266`–`333` | D-04 |
+| B-25 | Operator Feedback | Four feedback patterns: toasts (used only for exports; close after 5 s, baseline 6 s), alerts for failures ("Torrent Action Failed", "Log Action Failed", "Service Settings Action Failed"), inline success text in the Torrents filter bar and the Service Settings header, and inline text on Connection. | `TorrentCoreMacTableSupport.swift:460`; `TorrentCoreMacTorrentsView.swift:601`, `:1641`–`1646`; `TorrentCoreMacServiceSettingsView.swift:281`, `:1396`–`1422`; `TorrentCoreMacLogsView.swift:310` | |
+
+API boundary (`A-##`):
+
+| ID | Candidate | Source |
+| --- | --- | --- |
+| A-01 | Lists of allowed values kept in the UI: torrent states (`TorrentCoreKnownTorrentState`), log levels, History outcomes, and the Service Settings choice lists (seeding stop, cleanup, encryption, VPN recovery modes). History and Logs category, state, and event-type lists already come from the API. | `Packages/.../TorrentCorePresentation.swift:4`; `TorrentCoreMacLogsView.swift:354`–`358`; `TorrentCoreMacHistoryView.swift:536`–`538`; `TorrentCoreMacServiceSettingsView.swift:42`–`62` |
+| A-02 | Action availability comes from API flags (`canPause`, `canHold`, and others), except Reset Metadata Session, which the UI allows for any torrent with an ID. The API gives no reason when an action is unavailable. | `Packages/.../TorrentCoreFeatureSession.swift:388`–`440` |
+| A-03 | Operator sentences built in the UI from codes: the VPN reason codes in the Processing Paused screen, the Dashboard's VPN status message fallbacks, and the completion-callback state labels. | `TorrentCoreMacComponents.swift:121`–`138`; `TorrentCoreMacDashboardView.swift:253`–`264`; `Packages/.../TorrentCorePresentation.swift:259`–`274` |
+| A-04 | Add Magnet checks the magnet link format in the UI before sending. Possibly kept as an operator aid, like TVMaze A-08. | `TorrentCoreMacTorrentsView.swift:2046`–`2062` |
+
+Checked, no candidate: every timestamp in `TorrentCore.Contracts` is a `DateTimeOffset` (59 properties), so the API
+already sends an explicit offset; the UI formats in local time.
+
+Code components (`R-##`):
+
+| ID | Candidate | Source |
+| --- | --- | --- |
+| R-01 | Page sizes are defined twice (app list and Kit enum). | `TorrentCoreMacTableSupport.swift:6`; `Packages/.../TorrentCorePresentation.swift` |
+| R-02 | Each table view (Torrents, History, Logs, Peers, Trackers) has its own copy of the sort button, columns menu, export menu, and filter bar. | the four table view files |
+| R-03 | Large files: Torrents (2,228 lines), Service Settings (1,560), History (1,543). Split by screen when worked on (baseline R-09). | |
+
+### WebUI2
+
+Not started. Input: the WebUI2 review decisions the operator tabled on 2026-11-18 until an all-UI review.
+
+## P2 Walkthrough
+
+Not started.
+
+## P3 Findings
+
+Carried in from the TVMaze TorrentCore scan (TVMaze D-33; seen on Production in operator screenshots, 2026-11-22).
+Dispositions are decided in P3.
+
+| ID | Scan | Observation | Baseline section | Candidates | Disposition | Status |
+| --- | --- | --- | --- | --- | --- | --- |
+| TUI-001 | S10 | Dates and times are US style with AM/PM (`11/22/2026 6:24 AM`). | Dates and Times | B-12 | | Proposed |
+| TUI-002 | S11 | "Delete logs for completed torrents" is a switch, not a checkbox. | Controls | B-03 | | Proposed |
+| TUI-003 | S12 | Connection shows "Service Address" twice. | Layout | B-23 | | Proposed |
+| TUI-004 | S16 | History's Removal Reason shows the raw code `automatic_cleanup`. | Overlays and Fields | B-21 | | Proposed |
+| TUI-005 | S22 | Overlay fields don't line up: Info Hash sits out of line, and the Torrent ID label appears below its value. | Overlays and Fields | B-19 | | Proposed |
+| TUI-006 | S23 | The Torrents overlay uses a different colour scheme (plain grey buttons where TVMaze uses the orange accent). | Colours | B-01 | | Proposed |
+
+Not Pursued: none yet.
+
+## P4 Fix Slices
+
+Not started.
+
+## P5 Notes And Gap List
+
+Not started. Proposed baseline changes to take back to TVMaze are listed here.
+
+## P6 Acceptance And Follow-ups
+
+Not started.
+
+## Open Questions
+
+None yet.
+
+## Progress Log
+
+| Date | Entry |
+| --- | --- |
+| 2026-12-04 | Read the baseline and the TVMaze UI-009 documents. Operator approved this document's outline (D-07). P1 Native first pass recorded from source: 25 behaviour, 4 API-boundary, and 3 reuse candidates. Scan items S10–S12, S16, S22, and S23 recorded as TUI-001–TUI-006. No code changed. |

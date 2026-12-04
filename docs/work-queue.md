@@ -54,7 +54,7 @@ maintainability work without an immediate blocker), `Low` (optional capability, 
 
 | ID | Priority | Status | Work | Next action |
 | --- | --- | --- | --- | --- |
-| UI-001 | Medium | Ready | Gap analysis and overhaul of TorrentCore Native and WebUI2 against the [Native UI Baseline](https://github.com/dkluis/TVMaze/blob/master/docs/native-ui-baseline.md), accepted 2026-12-03 (TVMaze UI-009). Includes the colour scheme, the date and time rule, and the Dashboard concepts, so TorrentCore's Dashboard uses the same concepts as TVMaze's. | Agree the approach with the operator, as for the TVMaze Native review: inventory, walkthrough, findings, dispositions, fix slices. |
+| UI-001 | Medium | In progress | Gap analysis and overhaul of TorrentCore Native and WebUI2 against the [Native UI Baseline](https://github.com/dkluis/TVMaze/blob/master/docs/native-ui-baseline.md), accepted 2026-12-03 (TVMaze UI-009). Includes the colour scheme, the date and time rule, and the Dashboard concepts, so TorrentCore's Dashboard uses the same concepts as TVMaze's. Decisions, inventory, findings, and slices: [UI Baseline Alignment](./decisions/ui-baseline-alignment.md). | Finish the P1 inventory (WebUI2), then the P2 walkthrough. |
 
 ## Completed Recently
 
