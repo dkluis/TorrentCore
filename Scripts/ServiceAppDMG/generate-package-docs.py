@@ -148,15 +148,17 @@ These files are preserved and are not packaged as live runtime state:
 - `RuntimeScripts/` (managed helper scripts and templates)
 - `TorrentCore.app`
 
-Open `Runbook.md` or `Runbook.pdf` for the manual deployment procedure for this package.
+Run `./guided-install.zsh`, or open `Runbook.md` or `Runbook.pdf` for the manual deployment procedure for this package.
 """
 
 
 def render_runbook(release: dict[str, Any]) -> str:
     if release["installation"] == "Shared":
         mount_instruction = "Mount this DMG on the target compatible Arm64 Mac."
+        guided_machine = "This package runs on any compatible Arm64 Mac."
     else:
         mount_instruction = f"Mount this DMG on `{release['machine']}`."
+        guided_machine = f"This package runs only on `{release['machine']}`."
     return f"""# TorrentCore Runbook
 
 Generated: `{local_time()}`
@@ -188,6 +190,16 @@ Recommended order:
 - `./backup.zsh`
 - `./apply.zsh`
 - `./verify.zsh`
+
+## Guided Installation
+
+From the mounted DMG root, run:
+
+{fenced_shell('./guided-install.zsh')}
+
+It runs Plan, Dry-run, Backup, Apply, and Verify in this order, asks y/n before each, and stops at the first failure.
+It then guides the Native UI installation. {guided_machine} The session log is saved under
+`~/TorrentCore/.deploy/guided/`. The sections below are the same steps by hand.
 
 ## Plan
 

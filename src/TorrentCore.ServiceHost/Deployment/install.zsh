@@ -68,7 +68,10 @@ plutil -lint "$TARGET_PLIST" >/dev/null
 launchctl bootout "$LAUNCHD_DOMAIN" "$TARGET_PLIST" 2>/dev/null || true
 launchctl enable "$LAUNCHD_DOMAIN/$LABEL"
 launchctl bootstrap "$LAUNCHD_DOMAIN" "$TARGET_PLIST"
-launchctl kickstart -k "$LAUNCHD_DOMAIN/$LABEL"
+# bootstrap already starts the job (KeepAlive and RunAtLoad). A plain kickstart only starts it when it is not
+# running; kickstart -k here stopped that first start and launched a second copy, which could leave the first
+# one running outside launchd and holding the port.
+launchctl kickstart "$LAUNCHD_DOMAIN/$LABEL"
 
 print -r -- "Installed $LABEL"
 print -r -- "Bundle: $BUNDLE_PATH"

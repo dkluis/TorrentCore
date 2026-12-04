@@ -99,7 +99,8 @@ self-contained and does not change the target directory layout or LaunchAgent co
 The flat signed deployment payload keeps `Service/TorrentCoreService` as the public LaunchAgent path. Each path now contains a component-specific native supervisor launcher with a unique Mach-O UUID;
 the original framework-dependent apphost remains beside it with an `.apphost` suffix and retains the required .NET
 entitlements. The launchers forward termination signals and return the helpers' exit status without changing working
-directories or configuration lookup.
+directories or configuration lookup. They hold stop signals while the helper is being created, so an early stop still
+reaches the helper instead of leaving it running outside launchd.
 
 `api/host/status` identifies a Service build with both `serviceVersion` and optional `serviceBuild`. The build value is
 the full Git commit embedded in the Service assembly. WebUI2 and the native macOS dashboard show its first 12 characters
@@ -157,8 +158,8 @@ not installation proof for the mini. Current package commands and their approval
 The combined DMG builder and managed-app deployer live under `Scripts/ServiceAppDMG`; they have no runtime dependency on the
 TVMaze repository and require no machine `live.json` manifest. Generation requires an installation target (`Dick`,
 `Tom`, or `Shared`) and a CPU choice. Every artifact name carries the lowercase installation segment; Shared packages
-remain reusable across installations. No hostname catalog is packaged: installation paths
-come from the current user's home, and apply requires the existing `~/TorrentCore` and `~/TorrentCore/Service` structure. New releases contain
+remain reusable across installations. Installation paths come from the current user's home; only the guided installer
+checks the Mac's name (see [Guided Installation](#guided-installation)), and apply requires the existing `~/TorrentCore` and `~/TorrentCore/Service` structure. New releases contain
 the Service and WebUI2 payloads under `payload/osx-arm64`, the signed native UI at the mounted root as `TorrentCore.app`,
 and an `Applications` link to `/Applications`. The deployer refuses non-Arm64 hosts and never installs or controls the
 native UI.
@@ -240,14 +241,37 @@ Plan and dry-run do not write files or deployment state and do not control launc
 confirmation argument. It verifies both source apps before stopping anything, creates one
 compressed backup under `~/TorrentCore/.backups`, stages and replaces both managed apps, retires any legacy WebUI,
 preserves the external working directories and browser connection profiles, installs their LaunchAgents and operator
-helpers, and verifies Service API health/version, the WebUI2 endpoint, and legacy WebUI removal. VPN Disabled,
+helpers, and verifies Service API health/version, the WebUI2 endpoint, that ports `7033` and `7510` (or the
+`torrentcore.env` overrides) belong to the launchd-tracked process or its child, and legacy WebUI removal. VPN Disabled,
 Ready, and Degraded are valid outcomes when API health is successful. Deployment state and history live under
-`~/TorrentCore/DeploymentState`.
+`~/TorrentCore/.deploy`.
+
+A confirmed apply prints timestamped progress on stderr; its normal output is unchanged. It names each step as it
+starts and finishes, with its duration: package checks, each backup item (or that it was not present), stopping each
+LaunchAgent (or that it was not loaded), staging and replacing each app, legacy WebUI retirement, runtime helpers, each
+app's installer, and each verify check (signatures, LaunchAgents, unchanged settings, Service health, version and VPN
+state, WebUI2, and both port owners). A long step prints `Still working` about every 15 seconds. A failure names the
+active step. Success ends with the total time and a reminder to run verify. Dry-run, the order of steps, timeouts,
+history, and rollback are unchanged.
 
 After combined verify succeeds, quit an existing TorrentCore UI, drag the mounted `TorrentCore.app` onto the mounted
 `Applications` link, select **Replace** when prompted, and launch the updated UI to confirm its Dashboard connects to
 the Service. This manual drag is the only native UI installation path in the combined DMG. The managed installer does
 not copy, replace, back up, roll back, or verify `/Applications/TorrentCore.app`.
+
+### Guided Installation
+
+New DMGs include `./guided-install.zsh` at the DMG root; existing DMGs are unchanged. Run it in an interactive Terminal
+as the target user, without sudo. A Dick package runs only on `CA-Desktop` and a Tom package only on
+`toms-mac-mini-1` (or `Tom-Host`); a Shared package runs on any Arm64 Mac. It follows the Runbook: Plan, Dry-run,
+Backup, Apply, Verify, then the Native UI drag and the Dashboard check, which the operator confirms.
+
+Choose **Start at the first step** or **Choose which step to run next**; earlier steps are neither run nor marked
+completed. Each command needs an explicit `y` and shows its output and apply progress live. A step passes when its
+command exits with success; `n`, end of input, interruption, or a failure stops the sequence and names the step to
+choose next. After a failed or interrupted apply it says the apply may have made changes. It never retries, rolls back,
+or restarts anything. Passed steps are green and failures red in Terminal only. Each session's complete output is kept
+in a private folder under `~/TorrentCore/.deploy/guided/`. `install.zsh` and the step helper scripts are unchanged.
 
 Legacy flat Service runtime files remain in place but inactive after app cutover. The updated
 `install-launch-agents.zsh` delegates to the bundled app installers when managed apps are present.
@@ -291,7 +315,20 @@ Explicit control:
 ./agentstatus.zsh
 ```
 
-`install-launch-agents.zsh` renders the plists, validates them, bootstraps them, and starts the selected agents.
+`install-launch-agents.zsh` renders the plists, validates them, bootstraps them, and starts the selected agents. It
+then waits up to 60 seconds for each agent's port and fails, naming the process, when the port is held by a process
+outside the launchd-tracked process tree.
+
+Start-up and priority rules (UI-001 slice 1, as TVMaze slice 10d):
+
+- Service and WebUI2 LaunchAgents use `ProcessType` `Standard` (shown as `pri 20` by `ps -o pri`), without
+  `LowPriorityIO`. `Background` (`pri 4`) limited them to efficiency cores.
+- Every install path starts a service once: `bootstrap` already starts a `KeepAlive`/`RunAtLoad` job, so it is followed
+  by a plain `kickstart`, which starts the job only when it is not running. `kickstart -k` is used only to restart a job
+  that was already loaded (`ManageTorrentCoreLaunchAgents.zsh restart` and the Service's remote restart).
+- A process outside launchd that holds `7033` or `7510` makes every later launchd start fail to bind while the health
+  check still passes against the stale copy. DMG apply and verify and `install-launch-agents.zsh` fail and name that
+  process; review it before stopping it.
 
 ## Environment Overrides
 

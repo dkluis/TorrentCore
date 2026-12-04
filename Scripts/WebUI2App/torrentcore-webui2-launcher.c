@@ -24,17 +24,38 @@ static void forward_signal(int signal_number)
     }
 }
 
+static const int kForwardedSignals[] = {SIGINT, SIGTERM, SIGHUP, SIGQUIT};
+static const size_t kForwardedSignalCount = sizeof(kForwardedSignals) / sizeof(kForwardedSignals[0]);
+
+static void forwarded_signal_set(sigset_t *set)
+{
+    sigemptyset(set);
+    for (size_t index = 0; index < kForwardedSignalCount; index++) {
+        sigaddset(set, kForwardedSignals[index]);
+    }
+}
+
+static void restore_default_signal_handlers(void)
+{
+    struct sigaction action;
+    memset(&action, 0, sizeof(action));
+    action.sa_handler = SIG_DFL;
+    sigemptyset(&action.sa_mask);
+    for (size_t index = 0; index < kForwardedSignalCount; index++) {
+        (void) sigaction(kForwardedSignals[index], &action, NULL);
+    }
+}
+
 static int install_signal_handlers(void)
 {
     struct sigaction action;
     memset(&action, 0, sizeof(action));
     action.sa_handler = forward_signal;
     sigemptyset(&action.sa_mask);
-    const int signals[] = {SIGINT, SIGTERM, SIGHUP, SIGQUIT};
-    for (size_t index = 0; index < sizeof(signals) / sizeof(signals[0]); index++) {
-        if (sigaction(signals[index], &action, NULL) != 0) {
+    for (size_t index = 0; index < kForwardedSignalCount; index++) {
+        if (sigaction(kForwardedSignals[index], &action, NULL) != 0) {
             fprintf(stderr, "TorrentCoreWebUI2 launcher could not install signal handler %d: %s\n",
-                    signals[index], strerror(errno));
+                    kForwardedSignals[index], strerror(errno));
             return -1;
         }
     }
@@ -106,13 +127,28 @@ static int run_helper(const char *helper_path, const char *working_directory, in
         free(helper_argv);
         return 1;
     }
+    // Hold stop signals until the child's PID is recorded. A stop that arrives while the child is being created
+    // is then forwarded to it instead of being dropped, which could leave the child running outside launchd.
+    sigset_t forwarded_signals;
+    sigset_t previous_mask;
+    forwarded_signal_set(&forwarded_signals);
+    if (sigprocmask(SIG_BLOCK, &forwarded_signals, &previous_mask) != 0) {
+        fprintf(stderr, "TorrentCoreWebUI2 launcher could not hold stop signals: %s\n", strerror(errno));
+        free(helper_argv);
+        return 1;
+    }
+
     pid_t pid = fork();
     if (pid < 0) {
-        fprintf(stderr, "TorrentCoreWebUI2 launcher could not create its child process: %s\n", strerror(errno));
+        int fork_error = errno;
+        (void) sigprocmask(SIG_SETMASK, &previous_mask, NULL);
+        fprintf(stderr, "TorrentCoreWebUI2 launcher could not create its child process: %s\n", strerror(fork_error));
         free(helper_argv);
         return 1;
     }
     if (pid == 0) {
+        restore_default_signal_handlers();
+        (void) sigprocmask(SIG_SETMASK, &previous_mask, NULL);
         if (chdir(working_directory) != 0) {
             fprintf(stderr, "TorrentCoreWebUI2 launcher could not enter %s: %s\n", working_directory, strerror(errno));
             _exit(126);
@@ -122,6 +158,8 @@ static int run_helper(const char *helper_path, const char *working_directory, in
         _exit(errno == ENOENT ? 127 : 126);
     }
     child_pid = pid;
+    // Any stop that arrived during fork is delivered here and forwarded to the recorded child.
+    (void) sigprocmask(SIG_SETMASK, &previous_mask, NULL);
     int status = 0;
     while (waitpid(pid, &status, 0) < 0) {
         if (errno != EINTR) {

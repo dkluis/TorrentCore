@@ -102,7 +102,7 @@ SERVICE_VERIFIER="$REPO_ROOT/Scripts/ServiceApp/verify-macos-service-app.zsh"
 WEBUI2_VERIFIER="$REPO_ROOT/Scripts/WebUI2App/verify-macos-webui2-app.zsh"
 WEBUI2_STATIC_VERIFIER="$REPO_ROOT/Scripts/WebUI2App/verify-macos-webui2-static-assets.zsh"
 [[ -d "$SERVICE_APP" && -d "$WEBUI2_APP" && -d "$UI_APP" ]] || fail "The staged app payload is incomplete."
-[[ -x "$SCRIPT_DIR/install.zsh" && -x "$SERVICE_VERIFIER" && -x "$WEBUI2_VERIFIER" && -x "$WEBUI2_STATIC_VERIFIER" ]] || fail "DMG installer resources are incomplete."
+[[ -x "$SCRIPT_DIR/install.zsh" && -x "$SCRIPT_DIR/guided-install.zsh" && -f "$SCRIPT_DIR/torrentcore_guided_install.py" && -x "$SERVICE_VERIFIER" && -x "$WEBUI2_VERIFIER" && -x "$WEBUI2_STATIC_VERIFIER" ]] || fail "DMG installer resources are incomplete."
 [[ -d "$PACKAGE_ROOT/RuntimeScripts" ]] || fail "Release package is missing RuntimeScripts."
 for helper in ManageTorrentCoreLaunchAgents.zsh agentstatus.zsh install-launch-agents.zsh torrentcore.env.example com.torrentcore.service.plist com.torrentcore.webui2.plist lib/torrentcore-common.zsh; do
     [[ -f "$PACKAGE_ROOT/RuntimeScripts/$helper" ]] || fail "RuntimeScript is missing: $helper"
@@ -164,13 +164,15 @@ IMAGE_ROOT="$WORK_ROOT/$VOLUME_NAME"
 WORK_DMG="$WORK_ROOT/${DMG_PATH:t}"
 ditto --noqtn "$PACKAGE_ROOT" "$IMAGE_ROOT"
 ditto --noqtn "$SCRIPT_DIR/install.zsh" "$IMAGE_ROOT/install.zsh"
+ditto --noqtn "$SCRIPT_DIR/guided-install.zsh" "$IMAGE_ROOT/guided-install.zsh"
 mkdir -p "$IMAGE_ROOT/Tools"
 ditto --noqtn "$SCRIPT_DIR/torrentcore-service-app-deploy.zsh" "$IMAGE_ROOT/Tools/torrentcore-service-app-deploy.zsh"
 ditto --noqtn "$SCRIPT_DIR/torrentcore_service_app_deploy.py" "$IMAGE_ROOT/Tools/torrentcore_service_app_deploy.py"
+ditto --noqtn "$SCRIPT_DIR/torrentcore_guided_install.py" "$IMAGE_ROOT/Tools/torrentcore_guided_install.py"
 ditto --noqtn "$SERVICE_VERIFIER" "$IMAGE_ROOT/Tools/verify-macos-service-app.zsh"
 ditto --noqtn "$WEBUI2_VERIFIER" "$IMAGE_ROOT/Tools/verify-macos-webui2-app.zsh"
 ditto --noqtn "$WEBUI2_STATIC_VERIFIER" "$IMAGE_ROOT/Tools/verify-macos-webui2-static-assets.zsh"
-chmod +x "$IMAGE_ROOT/install.zsh" "$IMAGE_ROOT/Tools/"*
+chmod +x "$IMAGE_ROOT/install.zsh" "$IMAGE_ROOT/guided-install.zsh" "$IMAGE_ROOT/Tools/"*
 ln -s /Applications "$IMAGE_ROOT/Applications"
 
 cat > "$IMAGE_ROOT/README-FIRST.txt" <<EOF
@@ -184,8 +186,8 @@ Changes:
 
 Start here:
   1. Open README.pdf for the package summary.
-  2. Open Runbook.pdf for the manual deployment commands. If PDF output was skipped, open Runbook.md.
-  3. Open Terminal in this mounted DMG root before running any manual command from the runbook.
+  2. Open Terminal in this mounted DMG root and run ./guided-install.zsh. It runs the Runbook steps in order and checks each one.
+  3. To run the steps by hand instead, open Runbook.pdf, or Runbook.md if PDF output was skipped.
 
 Important:
   Use the helper scripts in the package root or the exact commands in the runbook.

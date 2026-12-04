@@ -132,7 +132,9 @@ start_service() {
     run_launchctl launchctl bootstrap "$LAUNCHD_DOMAIN" "$plist"
   fi
 
-  run_launchctl launchctl kickstart -k "$LAUNCHD_DOMAIN/$label"
+  # Start starts the job only when it is not running. bootstrap already starts it (KeepAlive and RunAtLoad), and
+  # kickstart -k after it launched a second copy that could leave the first running outside launchd.
+  run_launchctl launchctl kickstart "$LAUNCHD_DOMAIN/$label"
   wait_for_running "$key"
   log_line "${display_name} start complete"
 }
@@ -163,11 +165,14 @@ restart_service() {
   log_line "Restarting ${display_name}"
   run_launchctl launchctl enable "$LAUNCHD_DOMAIN/$label" || true
 
-  if ! is_loaded "$key"; then
+  # kickstart -k restarts only a job that was already loaded. A job that was not loaded is started by bootstrap
+  # (KeepAlive and RunAtLoad); a plain kickstart then starts it only if it is not running yet.
+  if is_loaded "$key"; then
+    run_launchctl launchctl kickstart -k "$LAUNCHD_DOMAIN/$label"
+  else
     run_launchctl launchctl bootstrap "$LAUNCHD_DOMAIN" "$plist"
+    run_launchctl launchctl kickstart "$LAUNCHD_DOMAIN/$label"
   fi
-
-  run_launchctl launchctl kickstart -k "$LAUNCHD_DOMAIN/$label"
   wait_for_running "$key"
   log_line "${display_name} restart complete"
 }

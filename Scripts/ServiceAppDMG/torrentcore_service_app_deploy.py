@@ -10,11 +10,13 @@ import plistlib
 import shutil
 import subprocess
 import sys
+import threading
 import time
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 from urllib.error import HTTPError, URLError
+from urllib.parse import urlparse
 from urllib.request import urlopen
 
 
@@ -41,6 +43,76 @@ LEGACY_RUNTIME_SCRIPT_FILES = ("com.torrentcore.webui.plist",)
 PRODUCT = "TorrentCoreManagedApps"
 TOOL_VERSION = "3"
 BACKUP_SCHEMA_VERSION = 3
+
+
+class ApplyProgress:
+    """Terminal-only apply progress on stderr. The reporting thread never performs deployment work."""
+
+    WAIT_REPORT_SECONDS = 15
+
+    def __init__(self, enabled: bool = False) -> None:
+        self.enabled = enabled
+        self.started = time.monotonic()
+        self._step: str | None = None
+        self._step_started = self.started
+        self._last_report = self.started
+        self._lock = threading.Lock()
+        self._stop = threading.Event()
+        self._worker: threading.Thread | None = None
+
+    def __enter__(self) -> ApplyProgress:
+        if self.enabled:
+            self._worker = threading.Thread(target=self._run, name="apply-progress", daemon=True)
+            self._worker.start()
+        return self
+
+    def __exit__(self, exc_type: Any, exc: Any, traceback: Any) -> None:
+        self._stop.set()
+        if self._worker is not None:
+            self._worker.join()
+        if exc_type is not None:
+            with self._lock:
+                outcome = "INTERRUPTED" if issubclass(exc_type, KeyboardInterrupt) else "FAILED"
+                self._emit(f"{outcome}: {self._step or 'Apply'}; apply did not complete ({self.elapsed} seconds elapsed).")
+
+    @property
+    def elapsed(self) -> int:
+        return int(time.monotonic() - self.started)
+
+    def _emit(self, message: str) -> None:
+        if self.enabled:
+            try:
+                print(f"[{datetime.now():%H:%M:%S}] {message}", file=sys.stderr, flush=True)
+            except (OSError, ValueError):
+                # A closed progress stream must not interrupt a deployment.
+                self.enabled = False
+
+    def start(self, message: str) -> None:
+        with self._lock:
+            self._step = message
+            self._step_started = self._last_report = time.monotonic()
+            self._emit(f"{message}...")
+
+    def finish(self, message: str, *, total: bool = False) -> None:
+        with self._lock:
+            seconds = self.elapsed if total else int(time.monotonic() - self._step_started)
+            self._emit(f"{message} ({seconds} seconds{' total' if total else ''})")
+            self._step = None
+
+    def note(self, message: str) -> None:
+        with self._lock:
+            self._emit(message)
+
+    def _report_wait(self) -> None:
+        with self._lock:
+            now = time.monotonic()
+            if self._step is not None and now - self._last_report >= self.WAIT_REPORT_SECONDS:
+                self._emit(f"Still working: {self._step} - {int(now - self._step_started)} seconds elapsed")
+                self._last_report = now
+
+    def _run(self) -> None:
+        while not self._stop.wait(1):
+            self._report_wait()
 
 
 def utc_now() -> str:
@@ -314,7 +386,8 @@ def save_regular_file(source: Path, target: Path) -> None:
         shutil.copy2(source, target)
 
 
-def create_backup(ctx: Context) -> tuple[Path, dict[str, Any]]:
+def create_backup(ctx: Context, progress: ApplyProgress | None = None) -> tuple[Path, dict[str, Any]]:
+    progress = progress or ApplyProgress()
     stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
     backup = ctx.backups_home / f"{stamp}-{ctx.release['releaseId']}"
     if backup.exists():
@@ -336,11 +409,17 @@ def create_backup(ctx: Context) -> tuple[Path, dict[str, Any]]:
         "legacyWebUiLaunchAgentExisted": ctx.legacy_webui_agent.is_file(),
         "legacyRuntimeScriptExisted": {relative: target.is_file() for relative, target in legacy_helper_targets(ctx)},
     }
+    progress.note(f"Backup folder: {backup}")
     for source, name in ((ctx.service_app, f"{SERVICE_APP_NAME}.zip"), (ctx.webui2_app, f"{WEBUI2_APP_NAME}.zip"),
                          (ctx.legacy_webui_app, f"{LEGACY_WEBUI_APP_NAME}.zip"), (ctx.service_home, "Service.zip"),
                          (ctx.webui2_home, "WebUI2.zip"), (ctx.legacy_webui_home, "WebUI.zip")):
         if source.exists():
+            progress.start(f"Backing up {source}")
             archive_directory(source, backup / name)
+            progress.finish(f"Backed up {source}")
+        else:
+            progress.note(f"Skipped backup of {source}: not present")
+    progress.start("Backing up LaunchAgents, runtime helpers, torrentcore.env, and deployment state")
     for relative, _, target in runtime_helper_targets(ctx):
         save_regular_file(target, backup / "RuntimeScripts" / relative)
     for relative, target in legacy_helper_targets(ctx):
@@ -352,6 +431,7 @@ def create_backup(ctx: Context) -> tuple[Path, dict[str, Any]]:
     metadata = {"schemaVersion": BACKUP_SCHEMA_VERSION, "product": PRODUCT, "releaseId": ctx.release["releaseId"],
                 "createdAtUtc": utc_now(), "home": str(ctx.user_home), "backupRoot": str(backup), **entries}
     write_json_atomic(backup / "backup.json", metadata)
+    progress.finish("Backed up LaunchAgents, runtime helpers, torrentcore.env, and deployment state")
     return backup, metadata
 
 
@@ -359,16 +439,92 @@ def launchctl_domain() -> str:
     return f"gui/{os.getuid()}"
 
 
-def stop_agent(label: str) -> None:
+def stop_agent(label: str) -> bool:
+    """Stops a LaunchAgent. Returns False when it was not loaded."""
     result = shell(["launchctl", "bootout", f"{launchctl_domain()}/{label}"], check=False, capture=True)
     if result.returncode != 0:
         detail = (result.stderr + result.stdout).lower()
         if not any(text in detail for text in ("could not find service", "service not found", "no such process")):
             raise DeployError(f"Could not stop {label}: {result.stderr.strip() or result.stdout.strip()}")
+        return False
+    return True
 
 
 def agent_loaded(label: str) -> bool:
     return shell(["launchctl", "print", f"{launchctl_domain()}/{label}"], check=False, capture=True).returncode == 0
+
+
+def agent_pid(label: str) -> int | None:
+    result = shell(["launchctl", "print", f"{launchctl_domain()}/{label}"], check=False, capture=True)
+    if result.returncode != 0:
+        return None
+    for line in result.stdout.splitlines():
+        name, separator, value = line.strip().partition(" = ")
+        if separator and name == "pid" and value.strip().isdigit():
+            return int(value.strip())
+    return None
+
+
+def run_process_query(command: list[str], description: str) -> list[str]:
+    """Runs lsof, pgrep, or ps; exit code 1 means nothing matched."""
+    try:
+        result = shell(command, check=False, capture=True)
+    except OSError as error:
+        raise DeployError(f"{description} could not start: {error}") from error
+    if result.returncode not in (0, 1):
+        detail = result.stderr.strip() or result.stdout.strip() or f"exit code {result.returncode}"
+        raise DeployError(f"{description} failed: {detail}")
+    return [line.strip() for line in result.stdout.splitlines() if line.strip()]
+
+
+def tcp_listener_pids(port: int) -> set[int]:
+    lines = run_process_query(["lsof", "-nP", f"-iTCP:{port}", "-sTCP:LISTEN", "-t"], f"lsof for TCP port {port}")
+    return {int(line) for line in lines if line.isdigit()}
+
+
+def process_tree_pids(root_pid: int) -> set[int]:
+    seen = {root_pid}
+    pending = [root_pid]
+    while pending:
+        pid = pending.pop()
+        for line in run_process_query(["pgrep", "-P", str(pid)], f"pgrep for child processes of PID {pid}"):
+            if line.isdigit() and int(line) not in seen:
+                seen.add(int(line))
+                pending.append(int(line))
+    return seen
+
+
+def process_command(pid: int) -> str:
+    lines = run_process_query(["ps", "-o", "command=", "-p", str(pid)], f"ps for PID {pid}")
+    return lines[0] if lines else "<exited>"
+
+
+def evaluate_port_owner(name: str, port: int, tracked_pid: int, listener_pids: set[int], tracked_tree: set[int],
+                        command_for: Any) -> tuple[str, str]:
+    if not listener_pids:
+        return "not-listening", f"{name}: nothing this user can see is listening on TCP port {port}."
+    foreign = sorted(listener_pids - tracked_tree)
+    if not foreign:
+        return "passed", f"{name}: TCP port {port} belongs to the launchd-tracked process {tracked_pid} or its child."
+    holders = "; ".join(f"PID {pid} ({command_for(pid)})" for pid in foreign)
+    return ("failed", f"{name}: TCP port {port} is held by {holders}, not by the launchd-tracked process "
+            f"{tracked_pid}. A copy is running outside launchd; review that process before stopping it.")
+
+
+def verify_port_owner(name: str, label: str, base_url: str) -> None:
+    # A copy started outside launchd keeps the port, so the health check passes against it while every later launchd
+    # start fails to bind. The port must belong to the launchd-tracked launcher or its child.
+    port = urlparse(base_url).port
+    if port is None:
+        raise DeployError(f"{name} URL {base_url} has no port to check.")
+    tracked_pid = agent_pid(label)
+    if tracked_pid is None:
+        raise DeployError(f"{name} LaunchAgent {label} has no running process to compare with TCP port {port}.")
+    listeners = tcp_listener_pids(port)
+    tree = process_tree_pids(tracked_pid) if listeners else {tracked_pid}
+    status, message = evaluate_port_owner(name, port, tracked_pid, listeners, tree, process_command)
+    if status != "passed":
+        raise DeployError(message)
 
 
 def stage_app(payload: Path, target: Path, verifier: Path, history_id: str) -> Path:
@@ -516,34 +672,56 @@ def verify_legacy_webui_retired(ctx: Context) -> None:
 def verify_installed(ctx: Context, *, require_snapshot: bool, check_webui2_state: bool = False,
                      expected_settings_hash: str | None = None,
                      expected_profiles_hash: str | None = None,
-                     expected_environment_hash: str | None = None) -> dict[str, Any]:
+                     expected_environment_hash: str | None = None,
+                     progress: ApplyProgress | None = None) -> dict[str, Any]:
+    progress = progress or ApplyProgress()
     for verifier, app, label in ((ctx.service_verifier, ctx.service_app, "Service"),
                                  (ctx.webui2_verifier, ctx.webui2_app, "WebUI2")):
+        progress.start(f"Checking the installed {label} app signature")
         result = shell([str(verifier), "--bundle", str(app), "--require-signed"], check=False, capture=True)
         if result.returncode != 0:
             raise DeployError(f"Installed {label} app verification failed: {result.stderr.strip() or result.stdout.strip()}")
+        progress.finish(f"Installed {label} app signature checked")
+    progress.start("Checking LaunchAgents, runtime helpers, and legacy WebUI removal")
     verify_agent(ctx.service_agent, ctx.service_app / "Contents/MacOS/TorrentCoreService", SERVICE_BUNDLE_ID, ctx.service_home, "Service")
     verify_agent(ctx.webui2_agent, ctx.webui2_app / "Contents/MacOS/TorrentCoreWebUI2", WEBUI2_BUNDLE_ID, ctx.webui2_home, "WebUI2")
     verify_runtime_helpers_installed(ctx)
     verify_legacy_webui_retired(ctx)
+    progress.finish("LaunchAgents, runtime helpers, and legacy WebUI removal checked")
+    if check_webui2_state:
+        progress.start("Checking that WebUI2 settings, browser profiles, and torrentcore.env are unchanged")
     if check_webui2_state and expected_settings_hash is not None and expected_settings_hash != file_hash(ctx.webui2_settings):
         raise DeployError("WebUI2 appsettings.json changed during deployment.")
     if check_webui2_state and expected_profiles_hash != profile_hash(ctx.webui2_profiles):
         raise DeployError("WebUI2 browser profiles changed during deployment.")
     if check_webui2_state and expected_environment_hash != file_hash(ctx.env_file):
         raise DeployError("Scripts/torrentcore.env changed during deployment.")
+    if check_webui2_state:
+        progress.finish("WebUI2 settings, browser profiles, and torrentcore.env are unchanged")
     service_url = configured_url(ctx, "TORRENTCORE_SERVICE_URLS", "http://0.0.0.0:7033")
+    progress.start(f"Waiting for Service health at {service_url}/api/health")
     health = wait_for_json(service_url + "/api/health")
     if health.get("status") != "ok":
         raise DeployError(f"Service health is not ok: {health.get('status')}")
+    progress.finish("Service health is ok")
+    progress.start("Checking the running Service version and VPN state")
     host = wait_for_json(service_url + "/api/host/status")
     if str(host.get("serviceVersion")) != str(ctx.release.get("version")):
         raise DeployError("Running Service version does not match the combined release.")
     phase = str(host.get("vpnConnectionPhase", ""))
     if phase not in {"Disabled", "Ready", "Degraded"}:
         raise DeployError(f"Running Service reported an unexpected VPN state: {phase or '<missing>'}")
+    progress.finish(f"Service version {host.get('serviceVersion')} is running; VPN {phase}")
+    progress.start("Checking that the Service port belongs to its LaunchAgent")
+    verify_port_owner("Service", SERVICE_LABEL, service_url)
+    progress.finish("Service port belongs to its LaunchAgent")
     webui2_url = configured_url(ctx, "TORRENTCORE_WEBUI2_URLS", "http://0.0.0.0:7510")
+    progress.start(f"Waiting for WebUI2 at {webui2_url}/")
     wait_for_webui(webui2_url)
+    progress.finish("WebUI2 responded")
+    progress.start("Checking that the WebUI2 port belongs to its LaunchAgent")
+    verify_port_owner("WebUI2", WEBUI2_LABEL, webui2_url)
+    progress.finish("WebUI2 port belongs to its LaunchAgent")
     if require_snapshot and load_json(ctx.installed_path).get("releaseId") != ctx.release.get("releaseId"):
         raise DeployError("Installed deployment record does not match this release.")
     return {"health": "ok", "vpnConnectionPhase": phase, "serviceBaseUrl": service_url, "webUi2BaseUrl": webui2_url}
@@ -557,39 +735,67 @@ def apply(ctx: Context, *, confirm: bool, dry_run: bool) -> None:
         raise DeployError("A real apply requires --confirm after reviewing dry-run.")
     if os.geteuid() == 0:
         raise DeployError("Run the installer as the target user, not with sudo or as root.")
+    with ApplyProgress(enabled=True) as progress:
+        _apply_confirmed(ctx, progress)
+
+
+def _apply_confirmed(ctx: Context, progress: ApplyProgress) -> None:
+    progress.note(f"Applying {ctx.release['releaseId']}")
+    progress.start("Checking the package: checksums, both signed apps, and runtime helpers")
     verify_source(ctx)
     verify_target_structure(ctx)
+    progress.finish("Package checked")
     settings_before = file_hash(ctx.webui2_settings)
     profiles_before = profile_hash(ctx.webui2_profiles)
     environment_before = file_hash(ctx.env_file)
     history_id = datetime.now().strftime("%Y%m%d-%H%M%S") + f"_{ctx.release['releaseId']}_apply"
-    backup, backup_metadata = create_backup(ctx)
+    backup, backup_metadata = create_backup(ctx, progress)
     history_path = ctx.history_home / f"{history_id}.json"
     history = {"schemaVersion": BACKUP_SCHEMA_VERSION, "toolVersion": TOOL_VERSION, "action": "apply", "status": "applying", "historyId": history_id, "releaseId": ctx.release["releaseId"], "startedAtUtc": utc_now(), "home": str(ctx.user_home), "backupRoot": str(backup), "backup": backup_metadata}
     write_json_atomic(history_path, history)
+    progress.note(f"Apply history: {history_path}")
     service_staging: Path | None = None
     webui2_staging: Path | None = None
     retired: list[Path] = []
     try:
+        progress.start(f"Staging and checking {SERVICE_APP_NAME}")
         service_staging = stage_app(ctx.service_payload, ctx.service_app, ctx.service_verifier, history_id)
+        progress.finish(f"{SERVICE_APP_NAME} staged and checked")
+        progress.start(f"Staging and checking {WEBUI2_APP_NAME}")
         webui2_staging = stage_app(ctx.webui2_payload, ctx.webui2_app, ctx.webui2_verifier, history_id)
-        stop_agent(WEBUI2_LABEL)
-        stop_agent(LEGACY_WEBUI_LABEL)
-        stop_agent(SERVICE_LABEL)
+        progress.finish(f"{WEBUI2_APP_NAME} staged and checked")
+        for label in (WEBUI2_LABEL, LEGACY_WEBUI_LABEL, SERVICE_LABEL):
+            progress.start(f"Stopping {label}")
+            stopped = stop_agent(label)
+            progress.finish(f"Stopped {label}" if stopped else f"{label} was not loaded; nothing to stop")
+        progress.start("Replacing both managed apps")
         retired = replace_staged_apps(ctx, service_staging, webui2_staging, history_id)
         service_staging = webui2_staging = None
-        retired.extend(retire_legacy_webui(ctx, history_id))
+        progress.finish("Both managed apps replaced; the previous apps are kept until verification passes")
+        if legacy_webui_present(ctx):
+            progress.start("Retiring the legacy WebUI LaunchAgent, app, and helper template")
+            retired.extend(retire_legacy_webui(ctx, history_id))
+            progress.finish("Legacy WebUI retired")
+        else:
+            progress.note("Skipped legacy WebUI retirement: not installed")
+        progress.start(f"Installing runtime helpers in {ctx.torrentcore_home / 'Scripts'}")
         install_runtime_helpers(ctx, history_id)
+        progress.finish("Runtime helpers installed")
         for app in (ctx.service_app, ctx.webui2_app):
             installer = app / "Contents/Resources/Deployment/install.zsh"
+            progress.start(f"Running the {app.name} installer: LaunchAgent install, bootstrap, and start")
             result = shell([str(installer), str(app)], check=False, capture=True)
             if result.returncode != 0:
                 raise DeployError(f"{app.name} installer failed: {result.stderr.strip() or result.stdout.strip()}")
+            progress.finish(f"{app.name} installer finished; start-up is checked below")
         verification = verify_installed(ctx, require_snapshot=False, check_webui2_state=True,
             expected_settings_hash=settings_before, expected_profiles_hash=profiles_before,
-            expected_environment_hash=environment_before)
-        for path in retired:
-            shutil.rmtree(path)
+            expected_environment_hash=environment_before, progress=progress)
+        if retired:
+            progress.start("Removing the previous apps")
+            for path in retired:
+                shutil.rmtree(path)
+            progress.finish("Previous apps removed")
     except Exception as error:
         for staging in (service_staging, webui2_staging):
             if staging is not None:
@@ -598,6 +804,7 @@ def apply(ctx: Context, *, confirm: bool, dry_run: bool) -> None:
         write_json_atomic(history_path, history)
         raise DeployError(f"Installation failed. Manual recovery material is at {backup}; history: {history_path}: {error}") from error
 
+    progress.start("Recording installed state and apply history")
     installed = {"schemaVersion": BACKUP_SCHEMA_VERSION, "product": PRODUCT, "releaseId": ctx.release["releaseId"],
                  "version": ctx.release["version"], "build": ctx.release["build"], "gitSha": ctx.release["gitSha"],
                  "runtime": ctx.runtime, "serviceAppPath": str(ctx.service_app), "serviceHome": str(ctx.service_home),
@@ -610,6 +817,8 @@ def apply(ctx: Context, *, confirm: bool, dry_run: bool) -> None:
     write_json_atomic(ctx.installed_path, installed)
     history.update(status="applied", completedAtUtc=utc_now(), verification=verification)
     write_json_atomic(history_path, history)
+    progress.finish("Installed state and apply history recorded")
+    progress.finish("Apply completed. Next: run ./verify.zsh", total=True)
     print("TorrentCore Service and WebUI2 installation completed.")
     print(f"Service app: {ctx.service_app}\nWebUI2 app:  {ctx.webui2_app}")
     if backup_metadata["legacyWebUiAppExisted"] or backup_metadata["legacyWebUiLaunchAgentExisted"]:
@@ -762,7 +971,9 @@ def rollback(ctx: Context, history_path: Path, *, confirm: bool, dry_run: bool) 
             agent.parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(saved, agent)
             shell(["launchctl", "bootstrap", launchctl_domain(), str(agent)])
-            shell(["launchctl", "kickstart", "-k", f"{launchctl_domain()}/{label}"])
+            # bootstrap already starts the job; a plain kickstart starts it only if it is not running. kickstart -k
+            # here would start a second copy that could leave the first running outside launchd.
+            shell(["launchctl", "kickstart", f"{launchctl_domain()}/{label}"])
         elif agent.exists():
             agent.unlink()
     before = backup / ".deploy/installed.before.json"

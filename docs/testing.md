@@ -344,6 +344,14 @@ dotnet test TorrentCore.sln
 
 If a docs-only change ever coincides with config or script changes, verify those command surfaces separately.
 
+Deployment-script tests run without launchd, real ports, or installed runtimes (launchctl, lsof, pgrep, and ps are
+stubbed):
+
+```bash
+python3 -m unittest tests/test_guided_install.py tests/test_launch_agent_ownership.py tests/test_webui2_deploy.py \
+  tests/test_webui2_intel_scripts.py
+```
+
 ## Slice 6 History Evidence Verification (2026-10-25)
 
 Five selected C# cases passed: three disposable SQLite evidence/filter/preservation cases, one disposable SQLite
