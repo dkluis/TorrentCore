@@ -93,7 +93,8 @@ Generated: `{local_time()}`
 - Machine: `{release['machine']}`
 - Runtime: `{release['runtime']}`
 - Release ID: `{release['releaseId']}`
-- Managed component version: `{release['componentVersion']}`
+- Service: version `{managed['service']['version']}`, build `{managed['service']['build']}`
+- WebUI2: version `{managed['webUi2']['version']}`, build `{managed['webUi2']['build']}`
 - Native UI: version `{release['nativeUi']['version']}`, build `{release['nativeUi']['build']}`
 - Git SHA: `{release['gitSha']}`
 - Built at: `{local_time(str(release['builtAtUtc']))}`

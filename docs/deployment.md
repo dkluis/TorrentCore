@@ -13,7 +13,10 @@ The legacy Blazor `TorrentCore.WebUI` is retired. Its source, app bundle, deploy
 have been removed. The managed installer and `install-launch-agents.zsh all` remove a remaining `com.torrentcore.webui`
 LaunchAgent; see [Legacy WebUI Retirement](#legacy-webui-retirement).
 
-Managed-app packaging identity: `1.0.0`, build `17` (build `16` was the first release without the legacy WebUI). Native macOS Release target identity: `1.1.0`, build `18`.
+Service, WebUI2, and Native UI each have their own version and build (operator, 2026-12-04): Service `1.1.0` build
+`18`, WebUI2 `1.0.0` build `18`, Native `1.1.0` build `18`. Every DMG gets new numbers for the components it changes;
+an enhancement raises the minor version and a bug fix the patch version. Build `16` was the first release without the
+legacy WebUI; `1.0.0` build `17` was the last shared Service/WebUI2 identity.
 
 Launch agent labels:
 
@@ -213,8 +216,11 @@ Gatekeeper, stapler-ticket, disk-image, checksum, and architecture verification 
 The package `release.json` records all managed-app checksums, the short change description, and the manual
 `/Applications/TorrentCore.app` target.
 
-The combined-package tooling sets managed-app version `1.0.0`, build `17` for `TorrentCoreService.app` and
-`TorrentCoreWebUI2.app`. Native `TorrentCore.app` uses its own explicit Release
+The Service version is set in `TorrentCore.Service.csproj` (reported by `api/host/status`) and, with its build, in the
+Service app build, package, and verify scripts under `Scripts/ServiceApp`. The WebUI2 version and build are set in the
+WebUI2 app scripts under `Scripts/WebUI2App`. Staging reads each app's version and build from its built bundle into its
+own `managedApps` entry in `release.json`; there is no shared managed-app version. Verify requires the running Service
+to report the package's Service version. Native `TorrentCore.app` uses its own explicit Release
 `MARKETING_VERSION` and `CURRENT_PROJECT_VERSION` from the `TorrentCoreMac` Xcode target (currently `1.1.0`, build `18`).
 Staging stops if those values cannot be read or validated; it never substitutes the managed-app identity.
 The Native builder, package `nativeUi` metadata, and generated README all use that Native identity.

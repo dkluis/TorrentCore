@@ -34,8 +34,10 @@ class WebUI2DeploymentTests(unittest.TestCase):
 
     def context(self, include_legacy_webui=False):
         apps = {
-            "service": {"path": "payload/osx-arm64/TorrentCoreService.app", "runtime": "osx-arm64", "sha256": "x"},
-            "webUi2": {"path": "payload/osx-arm64/TorrentCoreWebUI2.app", "runtime": "osx-arm64", "sha256": "z"},
+            "service": {"path": "payload/osx-arm64/TorrentCoreService.app", "runtime": "osx-arm64", "sha256": "x",
+                        "version": "1.1.0", "build": "18"},
+            "webUi2": {"path": "payload/osx-arm64/TorrentCoreWebUI2.app", "runtime": "osx-arm64", "sha256": "z",
+                       "version": "1.0.0", "build": "18"},
         }
         if include_legacy_webui:
             apps["webUi"] = {"path": "payload/osx-arm64/TorrentCoreWebUI.app", "runtime": "osx-arm64", "sha256": "y"}
@@ -54,9 +56,26 @@ class WebUI2DeploymentTests(unittest.TestCase):
             self.context(include_legacy_webui=True)
 
     def test_package_without_webui2_is_rejected(self):
-        apps = {"service": {"path": "payload/osx-arm64/TorrentCoreService.app", "runtime": "osx-arm64", "sha256": "x"}}
+        apps = {"service": {"path": "payload/osx-arm64/TorrentCoreService.app", "runtime": "osx-arm64", "sha256": "x",
+                            "version": "1.1.0", "build": "18"}}
         (self.package / "release.json").write_text(json.dumps({"product": deploy.PRODUCT, "releaseId": "test", "managedApps": apps}))
         with self.assertRaisesRegex(deploy.DeployError, "no webUi2 managed app"):
+            deploy.Context(self.package)
+
+    def test_service_and_webui2_keep_their_own_versions(self):
+        ctx = self.context()
+        self.assertEqual(("1.1.0", "18"), (ctx.service_metadata["version"], ctx.service_metadata["build"]))
+        self.assertEqual(("1.0.0", "18"), (ctx.webui2_metadata["version"], ctx.webui2_metadata["build"]))
+
+    def test_app_without_version_or_build_is_rejected(self):
+        apps = {
+            "service": {"path": "payload/osx-arm64/TorrentCoreService.app", "runtime": "osx-arm64", "sha256": "x",
+                        "version": "1.1.0", "build": "18"},
+            "webUi2": {"path": "payload/osx-arm64/TorrentCoreWebUI2.app", "runtime": "osx-arm64", "sha256": "z",
+                       "version": "1.0.0"},
+        }
+        (self.package / "release.json").write_text(json.dumps({"product": deploy.PRODUCT, "releaseId": "test", "managedApps": apps}))
+        with self.assertRaisesRegex(deploy.DeployError, "no version and build for the webUi2"):
             deploy.Context(self.package)
 
     def test_runtime_helpers_use_webui2_template_not_legacy(self):

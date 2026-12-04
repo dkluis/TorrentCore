@@ -136,6 +136,27 @@ class PackagingTests(unittest.TestCase):
         self.assertIn('"$IMAGE_ROOT/guided-install.zsh"', text)
         self.assertIn('"$IMAGE_ROOT/Tools/torrentcore_guided_install.py"', text)
 
+    def test_readme_shows_service_and_webui2_versions_separately(self):
+        docs = load("torrentcore_package_docs", "generate-package-docs.py")
+        app = lambda name, version: {"path": f"payload/osx-arm64/{name}", "bundleIdentifier": "x",
+                                     "version": version, "build": "18"}
+        release = {"installation": "Dick", "machine": "CA-Desktop", "runtime": "osx-arm64",
+                   "releaseId": "TorrentCore.2026.12.04.dick.sample", "nativeUi": {"version": "1.1.0", "build": "18"},
+                   "gitSha": "x", "builtAtUtc": "2026-12-04T18:00:00Z", "notes": "Sample", "targetHome": "~/TorrentCore",
+                   "managedApps": {"service": app("TorrentCoreService.app", "1.1.0"),
+                                   "webUi2": app("TorrentCoreWebUI2.app", "1.0.0")}}
+        readme = docs.render_readme(release)
+        self.assertIn("- Service: version `1.1.0`, build `18`", readme)
+        self.assertIn("- WebUI2: version `1.0.0`, build `18`", readme)
+        self.assertNotIn("Managed component version", readme)
+
+    def test_staging_reads_each_app_version_from_its_bundle(self):
+        text = (DMG / "stage-release-package.zsh").read_text()
+        self.assertNotIn("COMPONENT_VERSION", text)
+        self.assertNotIn('"componentVersion"', text)
+        self.assertIn('SERVICE_VERSION="$(bundle_value "$SERVICE_APP_PATH" CFBundleShortVersionString)"', text)
+        self.assertIn('WEBUI2_BUILD="$(bundle_value "$WEBUI2_APP_PATH" CFBundleVersion)"', text)
+
     def test_wrapper_refuses_package_root_argument(self):
         result = subprocess.run(["zsh", str(DMG / "guided-install.zsh"), "--package-root", "/x"],
                                 capture_output=True, text=True)

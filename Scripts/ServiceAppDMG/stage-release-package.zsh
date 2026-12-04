@@ -19,8 +19,6 @@ PDF_ENGINE="tectonic"
 SKIP_PDF=false
 REQUIRE_PDF=false
 CLEAN=false
-COMPONENT_VERSION="1.0.0"
-BUILD_NUMBER="17"
 
 fail() { print -ru2 -- "[TorrentCore package staging] ERROR: $*"; exit 1; }
 
@@ -130,7 +128,7 @@ if [[ -e "$PACKAGE_ROOT" ]]; then
     rm -rf "$PACKAGE_ROOT"
 fi
 
-for command_name in security ditto python3; do command -v "$command_name" >/dev/null || fail "Required command is unavailable: $command_name"; done
+for command_name in security ditto plutil python3; do command -v "$command_name" >/dev/null || fail "Required command is unavailable: $command_name"; done
 if [[ -z "$SIGNING_IDENTITY" ]]; then
     identities=()
     while IFS= read -r line; do
@@ -180,6 +178,17 @@ for path in sorted(root.rglob('*'), key=lambda item:item.relative_to(root).as_po
 print(digest.hexdigest())
 PY
 }
+# Service and WebUI2 keep their own version and build; read them from the built bundles so release.json matches.
+bundle_value() {
+    plutil -extract "$2" raw -o - "$1/Contents/Info.plist" || fail "Could not read $2 from $1."
+}
+SERVICE_VERSION="$(bundle_value "$SERVICE_APP_PATH" CFBundleShortVersionString)"
+SERVICE_BUILD="$(bundle_value "$SERVICE_APP_PATH" CFBundleVersion)"
+WEBUI2_VERSION="$(bundle_value "$WEBUI2_APP_PATH" CFBundleShortVersionString)"
+WEBUI2_BUILD="$(bundle_value "$WEBUI2_APP_PATH" CFBundleVersion)"
+print -r -- "Service:      $SERVICE_VERSION ($SERVICE_BUILD)"
+print -r -- "WebUI2:       $WEBUI2_VERSION ($WEBUI2_BUILD)"
+
 SERVICE_SHA="$(tree_sha256 "$SERVICE_APP_PATH")"
 WEBUI2_SHA="$(tree_sha256 "$WEBUI2_APP_PATH")"
 UI_SHA="$(tree_sha256 "$UI_APP_PATH")"
@@ -194,20 +203,21 @@ done
 ditto --noqtn "$REPO_ROOT/Scripts/lib/torrentcore-common.zsh" "$RUNTIME_SCRIPTS/lib/torrentcore-common.zsh"
 [[ ! -e "$RUNTIME_SCRIPTS/torrentcore.env" ]] || fail "Machine-local torrentcore.env must not be staged."
 
-python3 - "$PACKAGE_ROOT/release.json" "$RELEASE_ID" "$RELEASE_DATE" "$INSTALLATION" "$MACHINE" "$TARGET_HOME" "$RUNTIME" "$NOTES" "$GIT_SHA" "$BUILT_AT_UTC" "$SOURCE_DIRTY" "$SERVICE_SHA" "$WEBUI2_SHA" "$UI_SHA" "$COMPONENT_VERSION" "$BUILD_NUMBER" "$NATIVE_UI_VERSION" "$NATIVE_UI_BUILD_NUMBER" <<'PY'
+python3 - "$PACKAGE_ROOT/release.json" "$RELEASE_ID" "$RELEASE_DATE" "$INSTALLATION" "$MACHINE" "$TARGET_HOME" "$RUNTIME" "$NOTES" "$GIT_SHA" "$BUILT_AT_UTC" "$SOURCE_DIRTY" "$SERVICE_SHA" "$WEBUI2_SHA" "$UI_SHA" "$SERVICE_VERSION" "$SERVICE_BUILD" "$WEBUI2_VERSION" "$WEBUI2_BUILD" "$NATIVE_UI_VERSION" "$NATIVE_UI_BUILD_NUMBER" <<'PY'
 import json, pathlib, sys
 (output, release_id, release_date, installation, machine, target_home, runtime, notes,
- git_sha, built_at, dirty, service_sha, webui2_sha, ui_sha, component_version, build_number, native_ui_version, native_ui_build)=sys.argv[1:]
+ git_sha, built_at, dirty, service_sha, webui2_sha, ui_sha, service_version, service_build, webui2_version, webui2_build,
+ native_ui_version, native_ui_build)=sys.argv[1:]
 value={
  "schemaVersion":2, "product":"TorrentCoreManagedApps", "installation":installation,
  "machine":machine, "targetHome":target_home, "runtime":runtime, "releaseId":release_id,
- "releaseDate":release_date, "componentVersion":component_version, "version":component_version, "build":build_number,
+ "releaseDate":release_date,
  "notes":notes, "gitSha":git_sha, "builtAtUtc":built_at, "sourceTreeDirty":dirty=="true",
  "managedApps":{
   "service":{"path":f"payload/{runtime}/TorrentCoreService.app", "runtime":runtime,
-   "bundleIdentifier":"com.conadv.torrentcore.service", "version":component_version, "build":build_number, "sha256":service_sha},
+   "bundleIdentifier":"com.conadv.torrentcore.service", "version":service_version, "build":service_build, "sha256":service_sha},
   "webUi2":{"path":f"payload/{runtime}/TorrentCoreWebUI2.app", "runtime":runtime,
-   "bundleIdentifier":"com.conadv.torrentcore.webui2", "version":component_version, "build":build_number, "sha256":webui2_sha}},
+   "bundleIdentifier":"com.conadv.torrentcore.webui2", "version":webui2_version, "build":webui2_build, "sha256":webui2_sha}},
  "nativeUi":{"path":"TorrentCore.app", "version":native_ui_version, "build":native_ui_build, "runtime":runtime,
   "sha256":ui_sha, "installPath":"/Applications/TorrentCore.app", "installMode":"DragToApplications"},
  "protectedFiles":["Scripts/torrentcore.env", "WebUI2/appsettings.json", "WebUI2/Config/browser-connections/"],

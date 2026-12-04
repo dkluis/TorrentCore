@@ -244,7 +244,10 @@ class Context:
             raise DeployError(f"Unsafe {key} payload path in release.json.")
         if value.get("runtime") != self.runtime:
             raise DeployError(f"The {key} payload runtime does not match this host.")
-        return {"path": relative.as_posix(), "sha256": str(value.get("sha256", ""))}
+        version, build = str(value.get("version", "")).strip(), str(value.get("build", "")).strip()
+        if not version or not build:
+            raise DeployError(f"release.json has no version and build for the {key} managed app.")
+        return {"path": relative.as_posix(), "sha256": str(value.get("sha256", "")), "version": version, "build": build}
 
 
 def verify_app_payload(payload: Path, metadata: dict[str, str], verifier: Path, label: str) -> None:
@@ -706,8 +709,9 @@ def verify_installed(ctx: Context, *, require_snapshot: bool, check_webui2_state
     progress.finish("Service health is ok")
     progress.start("Checking the running Service version and VPN state")
     host = wait_for_json(service_url + "/api/host/status")
-    if str(host.get("serviceVersion")) != str(ctx.release.get("version")):
-        raise DeployError("Running Service version does not match the combined release.")
+    if str(host.get("serviceVersion")) != ctx.service_metadata["version"]:
+        raise DeployError(f"Running Service version {host.get('serviceVersion')} does not match the package Service "
+                          f"version {ctx.service_metadata['version']}.")
     phase = str(host.get("vpnConnectionPhase", ""))
     if phase not in {"Disabled", "Ready", "Degraded"}:
         raise DeployError(f"Running Service reported an unexpected VPN state: {phase or '<missing>'}")
@@ -806,7 +810,9 @@ def _apply_confirmed(ctx: Context, progress: ApplyProgress) -> None:
 
     progress.start("Recording installed state and apply history")
     installed = {"schemaVersion": BACKUP_SCHEMA_VERSION, "product": PRODUCT, "releaseId": ctx.release["releaseId"],
-                 "version": ctx.release["version"], "build": ctx.release["build"], "gitSha": ctx.release["gitSha"],
+                 "serviceVersion": ctx.service_metadata["version"], "serviceBuild": ctx.service_metadata["build"],
+                 "webUi2Version": ctx.webui2_metadata["version"], "webUi2Build": ctx.webui2_metadata["build"],
+                 "gitSha": ctx.release["gitSha"],
                  "runtime": ctx.runtime, "serviceAppPath": str(ctx.service_app), "serviceHome": str(ctx.service_home),
                  "webUi2AppPath": str(ctx.webui2_app), "webUi2Home": str(ctx.webui2_home),
                  "webUi2LaunchAgentPath": str(ctx.webui2_agent),
