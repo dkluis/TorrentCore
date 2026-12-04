@@ -10,7 +10,7 @@ process follows TVMaze UI-009 ([progress](https://github.com/dkluis/TVMaze/blob/
 [findings](https://github.com/dkluis/TVMaze/blob/master/docs/decisions/native-ui-baseline-findings.md)). Work-queue
 item: [UI-001](../work-queue.md#user-interface).
 
-Status: **P1 done** (Native, source only; operator review done 2026-12-04). P2 waits for the deployment discussion. Branch
+Status: **P2 done** (2026-12-04): all six sittings walked on Production; findings TUI-007–TUI-044 recorded. Next: P3 dispositions. Branch
 `ui/baseline-alignment` from `main` at `cf62fcd`; first commit `1f15e58`; not pushed or merged.
 
 ## Scope
@@ -41,13 +41,14 @@ TVMaze decisions are cited as "TVMaze D-##" so the two number sets do not mix.
 | D-08 | 2026-12-04 | WebUI2 is updated only when a UI-001 API change needs it, so it keeps working with the API. All other WebUI2 alignment with the baseline is done later, as a separate gap analysis. This is how TVMaze handled WebUI-2: it was kept up to date with every TVMaze API change during UI-009, and the rest of its alignment is TVMaze UI-015 (operator). Replaces D-02. |
 | D-09 | 2026-12-04 | The deployment changes (LaunchAgent `ProcessType`, starting each service once, and Intel Test packaging) are done inside UI-001, as TVMaze did slice 10d inside UI-009. The details are open questions Q-01–Q-07. |
 | D-10 | 2026-12-04 | Slice 1 scope agreed (from Q-01–Q-07): `ProcessType` `Standard` for Service and WebUI2 in all four LaunchAgent templates, no `LowPriorityIO`; plain `kickstart` after `bootstrap` in every install path, `restart` keeps `kickstart -k` only for a loaded job; both launchers hold early stop signals; DMG apply and verify, and `install-launch-agents.zsh` on Test, fail naming the process when port 7033 or 7510 is held outside launchd. Version and build, rollout order, and package type are decided before packaging. |
+| D-11 | 2026-12-04 | P2 procedure (as TVMaze D-22, D-23, D-30). The operator drives the installed Native app on Production and sends screenshots; Claude never drives the app or acts on the computer. Looking only: nothing is saved, deleted, run, or restarted for the review, and anything changed to see a behaviour is put back (D-05). One sidebar destination per sitting; for each screen Claude lists what to check (the P1 candidates plus what the screenshots raise). Operator comments go in as findings directly. Claude's comments are labelled **Seen** (a plain fact on screen), **Question** (Claude doesn't know why), or **Proposal** (Claude's opinion), at most about 5 per screen, source-checked, and never about operator data (names, paths, settings values). The operator marks each keep, drop, or explain more; kept items become `TUI-###`, status Proposed, seen on Production; dropped items go to Not Pursued with a one-line reason and are not raised again. P2 only captures problems; dispositions wait for P3. |
 
 ## Phases
 
 | Phase | Activity | Output | Status |
 | --- | --- | --- | --- |
 | P1 | Inventory Native from source, screen by screen, against the baseline | [P1 Inventory](#p1-inventory) | Done (2026-12-04): operator review done |
-| P2 | Walkthrough using the operator's Production screenshots | [P2 Walkthrough](#p2-walkthrough) | Not started |
+| P2 | Walkthrough using the operator's Production screenshots | [P2 Walkthrough](#p2-walkthrough) | Done (2026-12-04): six sittings, TUI-007–TUI-044 |
 | P3 | Findings, each with a disposition the operator agrees one at a time | [P3 Findings](#p3-findings) | Not started |
 | P4 | Small fix slices, each built, deployed, and verified in Production before the next | [P4 Fix Slices](#p4-fix-slices) | Not started |
 | P5 | TorrentCore notes and gap list | [P5 Notes And Gap List](#p5-notes-and-gap-list) | Not started |
@@ -167,7 +168,115 @@ the operator tabled on 2026-11-18 are input to the later WebUI2 gap analysis.
 
 ## P2 Walkthrough
 
-Not started.
+Procedure: D-11. Sittings, in order:
+
+| Sitting | Destination | Screens | Status |
+| --- | --- | --- | --- |
+| 0 | Pre-check | About TorrentCore (installed Native version and build) | Done: Native `1.1.0` (18), same as the branch source; the Dashboard shows Service `1.1.0`, build `ce92450b3181` |
+| 1 | Dashboard | Normal size, plus one at the minimum window size (1,000 × 650) | Done: TUI-007–TUI-013 |
+| 2 | Torrents | List, overlay, Peers and Trackers sheets, Add Magnet sheet (opened, not submitted) | Done: TUI-014–TUI-023 |
+| 3 | History | List, overlay, abandoned-records bar if shown | Done: TUI-024–TUI-029; C-16 not pursued |
+| 4 | Logs | List and overlay | Done: TUI-030–TUI-034 |
+| 5 | Service Settings | Each group; nothing saved, restarted, or cleaned up | Done: TUI-035–TUI-040 |
+| 6 | Connection and App Settings | Profile list and editor; Appearance, Refresh, Connections | Done: TUI-041–TUI-044 |
+
+Sitting 1 checks: B-24 (attention bars, cards that open views, card widths on resize), B-12 and TUI-001 (dates in
+Recent Lifecycle Events), B-20 (`--` for missing values), B-01 (accent and orange status text), B-07 (visible effect of
+Refresh ⌘R), A-03 (VPN status wording), and the minimum window size.
+
+### Sitting 1 Comments (Claude)
+
+Seen on Production, 2026-12-04. Evidence for existing items: dates are `12/4/2026 3:16 PM` (TUI-001, B-12); missing
+values show `--` (B-20); the status bar shows the profile, address, and Connected but no last-refreshed time, which the
+TVMaze Dashboard has (B-07); there are no attention bars and the metric cards do not open views (B-24).
+
+All five kept by the operator (2026-12-04) as TUI-009–TUI-013.
+
+| ID | Label | Comment | Source |
+| --- | --- | --- | --- |
+| C-01 | Seen | Metric cards have a small grey title and a white value on a grey box; no orange label or subtitle line as on the TVMaze cards. | `TorrentCoreMacComponents.swift:62`–`75` |
+| C-02 | Seen | "Current Transfer" is a large bold heading outside a box; Service, VPN Connection, Torrent States, Capacity & Startup Recovery, and Recent Lifecycle Events use small group-box titles. | `TorrentCoreMacDashboardView.swift:268`–`270` |
+| C-03 | Seen | At full width, Service, VPN Connection, and Capacity & Startup Recovery stay narrow on the left, while Torrent States and Recent Lifecycle Events span the window; cards stop at 260 pt, leaving most of the row empty. At the small window the state cards fill rows of three. | `TorrentCoreMacDashboardView.swift:8`–`10` |
+| C-04 | Seen | Lifecycle events show their raw type codes as titles (`torrent.logs.orphaned_deleted`, `service.startup.ready`) with a lowercase category under them. | `TorrentCoreMacDashboardView.swift:376`–`411` |
+| C-05 | Seen | A zero transfer rate shows as "Zero KB/s" (the system byte formatter's wording), not `0 KB/s`. | `TorrentCorePresentation.swift:170`–`171` |
+
+### Sitting 2 Comments (Claude)
+
+Torrents empty state, list, overlay, Peers, Trackers, and Add Magnet, compared with the TVMaze Acquired list, overlay, and Add Magnet sheet.
+All ten kept by the operator (2026-12-04) as TUI-014–TUI-023. Existing items already
+cover the `--` values (B-20), the pagination bar, and the column set, so they are not repeated here.
+
+| # | Label | Comment | Source |
+| --- | --- | --- | --- |
+| C-06 | Seen | The Name column wraps to two lines, so rows with long names are twice as tall as the others. | `TorrentCoreMacTorrentsView.swift:757` |
+| C-07 | Seen | The overlay lists about 26 fields in one run with no group headings; TVMaze groups its overlay fields (Torrent, TorrentCore). | `TorrentCoreMacTorrentsView.swift:1898`–`2042` |
+| C-08 | Seen | Pause/Resume, Peers/Trackers, and History/Logs are text-only button pairs above the fields, while Recovery Actions and Remove sit after them; TVMaze has one Actions group with icons after the fields. | `TorrentCoreMacTorrentsView.swift:1771`–`1825`, `1837`–`1882` |
+| C-09 | Seen | Torrent ID shows the value with its Copy button stacked under it on the right, so the row is two lines tall and the label lines up with neither. | `TorrentCoreMacComponents.swift:278`–`303` |
+| C-10 | Question | Remove from TorrentCore, Remove & Delete Data, Reset Metadata Session, and Retry Completion Callback all open a confirmation, but none ends in "…"; TVMaze shows "Delete…" and "Delete with Data…". Should buttons that ask first end in "…"? | `TorrentCoreMacTorrentsView.swift:540`–`598`, `1847`–`1876` |
+| C-11 | Seen | Peers: Endpoint shows the engine's URI text, `ipv4://107.182.123.177:42144/`, with scheme and trailing slash, not `107.182.123.177:42144`. | `MonoTorrentEngineAdapter.cs:452` |
+| C-12 | Seen | Peers: Up mixes `28 bytes/s` with `KB/s` and `MB/s` values in the same column (the system byte formatter's wording; see TUI-013). Encryption shows engine names (`PlainText`, `RC4Header`). | `TorrentCorePresentation.swift:170`–`171`, `MonoTorrentEngineAdapter.cs:461` |
+| C-13 | Seen | Trackers: Since Scrape shows `256,204,778 hr, 48 min` on every row. That is the engine's "never" value (the largest .NET time span) sent as seconds; Native shows "Never" only when the value is missing. | `MonoTorrentEngineAdapter.cs:503`, `TorrentCoreMacTorrentDiagnosticsView.swift:964`–`971` |
+| C-14 | Seen | Trackers: the Tracker column shows tier and position (`1.1`–`1.7`); the Service does not send the tracker address, so trackers cannot be told apart. | `TorrentTrackerDto.cs`, `TorrentCoreMacTorrentDiagnosticsView.swift:721`–`722` |
+| C-15 | Seen | Add Magnet: an unlabelled text area, Category below it, and Cancel and Add Magnet at the bottom. TVMaze uses a labelled form (Client, Label, Magnet URI), a close button, and an icon button (Submit Magnet) with no Cancel. | `TorrentCoreMacTorrentsView.swift:2077`–`2125` |
+
+### Sitting 3 Comments (Claude)
+
+History list with the default filters, overlays for an active and a removed record, and the Show Abandoned result.
+Existing items already cover US dates (TUI-001), `automatic_cleanup` and other raw codes (TUI-004, B-21), the
+three-row filter bar (B-09), the date filters (B-13), the empty message (B-06), Show in Torrents at the bottom
+(B-16), and the Torrent ID and Service Instance ID rows (TUI-005, TUI-017), so they are not repeated here.
+
+| # | Label | Comment | Source |
+| --- | --- | --- | --- |
+| C-16 | Seen | History opens with From and Through both set to today, so the list shows only today's records (18 rows, all 2026/12/04). | `TorrentCoreMacHistoryView.swift:289`–`296` |
+| C-17 | Seen | The abandoned count covers all dates (its own query: Outcome Abandoned, no date range, up to 500), but Show Abandoned keeps the current From and Through dates and only sets Outcome. A count of 3 from earlier days would still lead to No History Matches. (Reworded 2026-12-04 after source check.) | `TorrentCoreFeatureSession.swift:997`–`999`, `TorrentCoreMacHistoryView.swift:616`–`631` |
+| C-18 | Seen | Downloaded shows "Zero KB" for nothing downloaded (the system byte formatter's wording, as in TUI-013), while Total shows `--`. | `TorrentCorePresentation.swift:163`–`168` |
+| C-19 | Seen | The overlay State shows `ResolvingMetadata` while the list shows "Resolving Metadata" for the same record. | `TorrentCoreMacHistoryView.swift:1070`–`1075`, `:687` |
+| C-20 | Seen | Overlay values do not line up: short values sit right after their labels, while the callback Summary and the magnet wrap right-aligned at the far edge; the magnet shows the whole URI over six lines with `magnet:?` on a line of its own. | `TorrentCoreMacHistoryView.swift:1053`–`1150`, `:1195`–`1210` |
+| C-21 | Seen | The overlay has a Callback Feedback heading (and Payload Rejection when present), but the first nine fields have no heading; the Torrents overlay has no headings at all (TUI-015). | `TorrentCoreMacHistoryView.swift:1069`–`1121` |
+
+### Sitting 4 Comments (Claude)
+
+Logs list with its default filters, the Level, Category, Event Type, and Recent menus, and the overlay for a
+connection activity summary. Existing items already cover US dates (TUI-001), Delete Orphaned in the filter bar
+(B-09), the From and To filters (B-13), the event type as overlay title (B-15), raw event codes (TUI-012), the
+Service Instance ID row (TUI-005, TUI-017), and field alignment (TUI-024), so they are not repeated here.
+
+| # | Label | Comment | Source |
+| --- | --- | --- | --- |
+| C-22 | Seen | Two row controls: Recent (100 to 5,000, how many entries are loaded from the Service) in the filter bar, and Rows (25 to 250, page size) at the bottom, so the list reads "1–250 of 1,000" over 4 pages. | `TorrentCoreMacLogsView.swift:387`–`394`, `:588` |
+| C-23 | Seen | The Category menu lists lowercase keys (`engine`, `runtime`, `vpn`), and the Event Type menu lists raw codes (`runtime.connection.activity_summary`). | `TorrentCoreMacLogsView.swift:376`–`380`, `:875` |
+| C-24 | Seen | A connection activity summary shows Torrent ID `--` with Copy greyed and no Show Torrent or Show History, although the message names the torrent and Details holds its `TorrentId`. The Service puts the ID only in Details for this event. | `MonoTorrentEngineAdapter.cs:4118`–`4141`, `TorrentCoreMacLogsView.swift:713`–`738` |
+| C-25 | Seen | Details shows the raw JSON as one wrapped block, not indented or split into fields. | `TorrentCoreMacLogsView.swift:740`–`746` |
+
+### Sitting 5 Comments (Claude)
+
+All nine Service Settings groups, compared with the TVMaze Controls view. Existing items already cover the switches
+(TUI-002, B-03), the fixed section sidebar (B-22, now TUI-035), the Cleanup date fields (TUI-001, B-12, B-13), and
+inline status text in the header (B-25), so they are not repeated here. Setting values are operator data and are not
+commented on.
+
+| # | Label | Comment | Source |
+| --- | --- | --- | --- |
+| C-26 | Seen | Seven groups use the system grouped form, which sits as a narrow centred column with empty space on both sides; Categories and Cleanup are left-aligned and use the full width. TVMaze Controls fills the width with left-aligned groups. | `TorrentCoreMacServiceSettingsView.swift:165`–`178` |
+| C-27 | Seen | Editable values in the grouped form show as plain right-aligned text with no field border, so they look the same as read-only rows such as Applied peer exchange. | `TorrentCoreMacServiceSettingsView.swift:377`–`392`, `:572` |
+| C-28 | Seen | Categories columns have fixed widths (Download Root 300 pt, others 70–150 pt), so longer download paths are cut off and the table does not grow with the window. | `TorrentCoreMacServiceSettingsView.swift:903`–`940` |
+| C-29 | Seen | Restart Service and the three Cleanup delete buttons ask first but do not end in "…" (as TUI-018). | `TorrentCoreMacServiceSettingsView.swift:247`–`252`, `:764`–`817`, `:1445`–`1462` |
+| C-30 | Seen | Engine rate limits are entered in bytes per second with "(0 = unlimited)" in the label, while the rest of the app shows rates in KB/s and MB/s. | `TorrentCoreMacServiceSettingsView.swift:538`–`544` |
+
+### Sitting 6 Comments (Claude)
+
+Connection with a saved and a new profile, and the App Settings window, compared with TVMaze Connection and Settings
+(Appearance, Notifications). Existing items already cover the missing Connection heading and the doubled "Service
+Address" (TUI-003, B-23), grey buttons where TVMaze uses orange (TUI-006, B-01), the missing Text Size setting (B-02),
+and the Auto Refresh switch (B-03), so they are not repeated here.
+
+| # | Label | Comment | Source |
+| --- | --- | --- | --- |
+| C-31 | Seen | The Connection status row shows the app's current connection, not the selected profile, so a new unsaved connection also shows "Connected". | `TorrentCoreMacConnectionView.swift:105`–`107`, `:197`–`215` |
+| C-32 | Seen | "Connected" has nothing under it; TVMaze shows the connected system's contract version below its status. | `TorrentCoreMacConnectionView.swift:211`–`213` |
+| C-33 | Seen | App Settings is a separate fixed 520 × 440 window that must scroll to reach Connections; TVMaze Settings is a sidebar destination in the main window with its own section list (Appearance, Notifications). | `TorrentCoreMacApp.swift:85`–`88`, `TorrentCoreMacSettingsView.swift:122` |
+| C-34 | Seen | App Settings changes apply at once, with no Revert or Save; TVMaze Settings has Revert and Save in its header. | `TorrentCoreMacSettingsView.swift:36`–`85` |
 
 ## P3 Findings
 
@@ -182,8 +291,49 @@ Dispositions are decided in P3.
 | TUI-004 | S16 | History's Removal Reason shows the raw code `automatic_cleanup`. | Overlays and Fields | B-21 | | Proposed |
 | TUI-005 | S22 | Overlay fields don't line up: Info Hash sits out of line, and the Torrent ID label appears below its value. | Overlays and Fields | B-19 | | Proposed |
 | TUI-006 | S23 | The Torrents overlay uses a different colour scheme (plain grey buttons where TVMaze uses the orange accent). | Colours | B-01 | | Proposed |
+| TUI-007 | P2-1 | Operator: the Dashboard does not look or feel like the TVMaze Dashboard; it is only black and white (TVMaze Dashboard screenshot as reference). | Dashboard, Colours | B-01, B-24 | | Proposed |
+| TUI-008 | P2-1 | Operator: the Dashboard has rolling data at the bottom (Recent Lifecycle Events, up to 12 entries, refreshed while visible); the TVMaze Dashboard has no event feed. | Dashboard | B-24 | | Proposed |
+| TUI-009 | P2-1 C-01 | Metric cards have a small grey title and a white value on a grey box; no orange label or subtitle line as on the TVMaze cards. | Dashboard, Colours | B-01, B-24 | | Proposed |
+| TUI-010 | P2-1 C-02 | "Current Transfer" is a large bold heading outside a box; the other Dashboard groups use small group-box titles. | Dashboard, Layout | B-24 | | Proposed |
+| TUI-011 | P2-1 C-03 | At full width, Service, VPN Connection, and Capacity & Startup Recovery stay narrow on the left while Torrent States and the events span the window; cards stop at 260 pt and leave most of the row empty. | Dashboard, Layout | B-24 | | Proposed |
+| TUI-012 | P2-1 C-04 | Lifecycle events show raw type codes as titles (`torrent.logs.orphaned_deleted`) with a lowercase category under them. | Overlays and Fields | B-21, A-03 | | Proposed |
+| TUI-013 | P2-1 C-05 | A zero transfer rate shows as "Zero KB/s", not `0 KB/s`. Operator note (2026-12-04): a zero rate should probably show as `--`. | Overlays and Fields | | | Proposed |
+| TUI-014 | P2-2 C-06 | The Torrents Name column wraps to two lines, so rows with long names are twice as tall. | Tables | B-10 | | Proposed |
+| TUI-015 | P2-2 C-07 | The Torrents overlay lists about 26 fields in one run with no group headings; TVMaze groups them (Torrent, TorrentCore). | Overlays and Fields | B-16, B-19 | | Proposed |
+| TUI-016 | P2-2 C-08 | Pause/Resume, Peers/Trackers, and History/Logs are text-only button pairs above the fields; TVMaze has one Actions group with icons after the fields. | Overlays and Fields | B-04, B-16 | | Proposed |
+| TUI-017 | P2-2 C-09 | Torrent ID's Copy button is stacked under the value, so the row is two lines tall and the label lines up with neither. | Overlays and Fields | B-17, B-19, TUI-005 | | Proposed |
+| TUI-018 | P2-2 C-10 | Remove from TorrentCore, Remove & Delete Data, Reset Metadata Session, and Retry Completion Callback ask first but do not end in "…" (TVMaze: "Delete…", "Delete with Data…"). | Controls | | | Not Pursued |
+| TUI-019 | P2-2 C-11 | Peers Endpoint shows the engine's URI text (`ipv4://107.182.123.177:42144/`). Service sends it as-is. | Tables | | | Proposed |
+| TUI-020 | P2-2 C-12 | Peers Up mixes `bytes/s` with `KB/s` and `MB/s`; Encryption shows engine names (`PlainText`, `RC4Header`). | Tables | TUI-013 | | Proposed |
+| TUI-021 | P2-2 C-13 | Trackers Since Scrape shows `256,204,778 hr, 48 min` for a tracker never scraped: the Service sends the engine's largest time span as seconds instead of no value. | Dates and Times | B-14 | | Proposed |
+| TUI-022 | P2-2 C-14 | The Trackers Tracker column shows only tier and position (`1.1`); the Service does not send the tracker address. | Tables | | | Proposed |
+| TUI-023 | P2-2 C-15 | Add Magnet has an unlabelled text area, Category below it, and Cancel and Add Magnet buttons; TVMaze uses a labelled form, a close button, and an icon Submit Magnet button. | Layout | B-04 | | Proposed |
+| TUI-024 | P2-3 | Operator: overlays do not left-align their field names the way TVMaze overlays do. | Overlays and Fields | B-19, TUI-005, TUI-017 | | Proposed |
+| TUI-025 | P2-3 C-17 | The History abandoned count covers all dates, but Show Abandoned keeps the current date range, so a non-zero count can lead to No History Matches. | Tables | B-09 | | Proposed |
+| TUI-026 | P2-3 C-18 | History Downloaded shows "Zero KB" when nothing was downloaded, while Total shows `--`. | Overlays and Fields | TUI-013, B-20 | | Proposed |
+| TUI-027 | P2-3 C-19 | The History overlay State shows `ResolvingMetadata` while the list shows "Resolving Metadata". | Overlays and Fields | B-21, TUI-004 | | Proposed |
+| TUI-028 | P2-3 C-20 | History overlay values do not line up: short values sit after their labels, long values wrap right-aligned at the far edge, and the magnet takes about six lines with `magnet:?` on its own line. | Overlays and Fields | B-19, TUI-024 | | Proposed |
+| TUI-029 | P2-3 C-21 | The History overlay has headings for Callback Feedback (and Payload Rejection) but none for its first nine fields; the Torrents overlay has none. | Overlays and Fields | B-16, TUI-015 | | Proposed |
+| TUI-030 | P2-4 C-22 | Logs has two row controls: Recent (100 to 5,000 entries loaded from the Service) and Rows (25 to 250 per page), so the list reads "1–250 of 1,000" over 4 pages. | Tables | B-05 | | Proposed |
+| TUI-031 | P2-4 C-23 | The Logs Category menu lists lowercase keys (`engine`, `runtime`), and the Event Type menu lists raw codes. | Overlays and Fields | B-21, TUI-012 | | Proposed |
+| TUI-032 | P2-4 C-24 | Connection activity summary logs show Torrent ID `--` and no Show Torrent or Show History: the Service writes the torrent's ID only into Details for this event. | Overlays and Fields | B-16 | | Proposed |
+| TUI-033 | P2-4 C-25 | Logs Details shows the raw JSON as one wrapped block, not indented or split into fields. | Overlays and Fields | | | Proposed |
+| TUI-034 | P2-4 | Operator: TVMaze offers many ways to switch to another view already set to the related rows; TorrentCore has few of these links. | Overlays and Fields | B-16, B-24 | | Proposed |
+| TUI-035 | P2-5 | Operator: the Service Settings section sidebar cannot be resized, and it should be. | Layout | B-22 | | Proposed |
+| TUI-036 | P2-5 C-26 | Seven Service Settings groups sit as a narrow centred column; Categories and Cleanup are left-aligned and full width. TVMaze Controls fills the width with left-aligned groups. | Layout | B-22 | | Proposed |
+| TUI-037 | P2-5 C-27 | Editable values in the Service Settings grouped form show as plain right-aligned text with no field border, like read-only rows. | Controls | | | Proposed |
+| TUI-038 | P2-5 C-28 | Categories columns have fixed widths (Download Root 300 pt), so longer paths are cut off and the table does not grow with the window. | Tables | B-10 | | Proposed |
+| TUI-039 | P2-5 C-29 | Restart Service and the three Cleanup delete buttons ask first but do not end in "…". | Controls | TUI-018 | | Not Pursued |
+| TUI-040 | P2-5 C-30 | Engine rate limits are entered in bytes per second with "(0 = unlimited)" in the label; the rest of the app shows KB/s and MB/s. | Overlays and Fields | TUI-013, TUI-020 | | Proposed |
+| TUI-041 | P2-6 C-31 | The Connection status row shows the app's current connection, not the selected profile, so a new unsaved connection also shows "Connected". | Layout | B-23 | | Proposed |
+| TUI-042 | P2-6 C-32 | "Connected" has nothing under it; TVMaze shows the connected system's contract version below its status. | Layout | B-23 | | Proposed |
+| TUI-043 | P2-6 C-33 | App Settings is a separate fixed 520 × 440 window that must scroll to reach Connections; TVMaze Settings is a sidebar destination in the main window with its own section list. | Layout | B-02 | | Proposed |
+| TUI-044 | P2-6 C-34 | App Settings changes apply at once, with no Revert or Save; TVMaze Settings has Revert and Save in its header. | Controls | | | Proposed |
 
-Not Pursued: none yet.
+Not Pursued:
+
+- P2-3 C-16 (History opens with From and Through set to today): as designed. Each view has its own default filters, and Reset Filters restores them.
+- TUI-018 and TUI-039 (no "…" on buttons that ask first): TorrentCore buttons do not use "…". TVMaze's own confirming buttons have none either; its Acquired overlay "Delete…" and "Delete with Data…" are the exception, to be fixed in TVMaze.
 
 ## P4 Fix Slices
 
@@ -246,3 +396,22 @@ slice 10d (`5d364322`).
 | 2026-12-04 | Test (CA-Server): a first deploy at 13:35 ran from the main checkout (`cf62fcd`, without slice 1), so Test got the old scripts and templates and stayed at priority 4. Redeployed from the branch worktree; `install-launch-agents.zsh all` at 13:41. Operator: `ps -o pri` shows 20 for the TorrentCore processes. Read-only check over the mounted volume: both installed LaunchAgents use `ProcessType` `Standard`, and the deployed `install-launch-agents.zsh` has the port check and no `kickstart -k`. The WebUI2 LaunchAgent was installed after the Service's port check, so that check passed; the WebUI2 port-check output was not reported. The launcher fix, guided installer, and apply progress wait for the first DMG. |
 | 2026-12-04 | Operator decisions: Service, WebUI2, and Native UI keep separate versions (WebUI2 will progress differently); an enhancement raises the minor version. First slice 1 DMG: Service `1.1.0` build `18`, WebUI2 `1.0.0` build `18` (its bundle changed), Native unchanged at `1.1.0` build `18`. In source: Service csproj and app scripts, WebUI2 app scripts, staging reads each app's version from its bundle into `release.json` (no shared `componentVersion`), verify compares the Service entry, `installed.json` and the README show both. .NET build passed (only the existing NU1903 warnings); .NET tests 478 Service and 33 WebUI2 passed (temporary storage roots); 62 script tests passed. |
 | 2026-12-04 | Operator approved a fast-forward of `main` to `ce92450` (done; not pushed) and one Shared DMG for any macOS Arm64 installation: `TorrentCore.2026.12.04.shared.startup-and-priority`, built by the operator from the main checkout. Installed on Dick Production (CA-Desktop). Operator `ps -o pri`: Service and WebUI2 launchers and their runtime children at 20 (were 4); the Native UI at 46. Guided-installer, verify, and port-check output were not reported. |
+| 2026-12-04 | Operator started P2 and approved procedure D-11. Sitting plan recorded; waiting for the About screenshot and the Dashboard screenshots. |
+| 2026-12-04 | P2 sitting 0: installed Native is `1.1.0` (18), matching the branch. Sitting 1 (Dashboard) screenshots received at full width and small window, with a TVMaze Dashboard reference. Operator findings TUI-007 (black and white, not like TVMaze) and TUI-008 (rolling events at the bottom). Claude comments C-01–C-05 await keep/drop. |
+| 2026-12-04 | Sitting 1: operator kept C-01–C-05, recorded as TUI-009–TUI-013. Sitting 1 done. |
+| 2026-12-04 | P2 sitting 2 (Torrents): empty state, list, and overlay screenshots received, with TVMaze Acquired list and overlay references. Claude comments C-06–C-10 await keep/drop. Peers, Trackers, and Add Magnet sheets still to come. |
+| 2026-12-04 | Sitting 2: Peers, Trackers, and Add Magnet screenshots received, with the TVMaze Add Magnet reference. Claude comments C-11–C-15 added; C-06–C-15 await keep/drop. |
+| 2026-12-04 | Sitting 2: operator kept C-06–C-15, recorded as TUI-014–TUI-023. TUI-021 and TUI-022 need Service and API changes, which bring WebUI2 into scope under D-08. Sitting 2 done. |
+| 2026-12-04 | Operator note on TUI-013: a zero transfer rate should probably show as `--`. |
+| 2026-12-04 | P2 sitting 3 (History): list, overlays for an active and a removed record, and the Show Abandoned result received. Claude comments C-16–C-21 await keep/drop. |
+| 2026-12-04 | Sitting 3: C-16 not pursued (default filters as designed; Reset Filters restores them). Operator finding TUI-024: overlays do not left-align field names as TVMaze does. C-17 under discussion: the abandoned count is loaded for all dates, while Show Abandoned keeps the current date range. C-18–C-21 await keep/drop. |
+| 2026-12-04 | Sitting 3: operator kept C-17, reworded to the count/date-range mismatch, as TUI-025. |
+| 2026-12-04 | Sitting 3: operator kept C-18–C-21 as TUI-026–TUI-029. Sitting 3 done. |
+| 2026-12-04 | P2 sitting 4 (Logs): list, filter menus, and an overlay received. Claude comments C-22–C-25 await keep/drop. |
+| 2026-12-04 | Sitting 4: operator kept C-22–C-25 as TUI-030–TUI-033 and added TUI-034 (TVMaze links between views, set to the related rows). Sitting 4 done. |
+| 2026-12-04 | P2 sitting 5 (Service Settings): all nine groups received, with the TVMaze Controls reference. Operator finding TUI-035 (section sidebar not resizable). Claude comments C-26–C-30 await keep/drop. |
+| 2026-12-04 | Sitting 5: operator kept C-26–C-30 as TUI-036–TUI-040. Sitting 5 done. |
+| 2026-12-04 | TVMaze Cleanup reference received: its Delete buttons ask first and have no "…". Operator questions the "…" findings (TUI-018, TUI-039); the TVMaze Acquired overlay from sitting 2 does show "Delete…" and "Delete with Data…". Decision pending. |
+| 2026-12-04 | Operator: no "…" on TorrentCore buttons. TUI-018 and TUI-039 not pursued. The Acquired overlay "Delete…" and "Delete with Data…" are a TVMaze fix. |
+| 2026-12-04 | P2 sitting 6 (Connection and App Settings): screenshots and TVMaze references received. Claude comments C-31–C-34 await keep/drop. |
+| 2026-12-04 | Sitting 6: operator kept C-31–C-34 as TUI-041–TUI-044. Sitting 6 done; P2 done. Next: P3 dispositions, one finding at a time. |
