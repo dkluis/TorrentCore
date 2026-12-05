@@ -3,6 +3,48 @@ import SwiftUI
 import TorrentCoreAPI
 import TorrentCoreFeatures
 
+/// The one colour definition for TorrentCore Native (UI-001 slice 2, Native UI Baseline: Colours).
+/// Views use these roles, never a literal colour; `nativeViewsUseThemeRolesInsteadOfLiteralColours` enforces it.
+enum TorrentCoreMacTheme {
+    /// Accent for selection, prominent buttons, checked checkboxes, and decorative headings.
+    static let accent = Color.orange
+    static let warning = Color.orange
+    static let error = Color.red
+    static let success = Color.green
+    static let productionEnvironment = Color.blue
+    static let testEnvironment = Color.red
+    /// Connections that are neither Production nor Test (TorrentCore only; the baseline has no role for them).
+    static let unclassifiedEnvironment = Color.gray
+    /// States that are still in progress (Connecting, Restarting); blue is reserved for Production.
+    static let inProgress = Color.secondary
+
+    /// Content area behind tables, forms, and lists: a slightly warm off-white in light mode (#FBF9F6), the system
+    /// control background in dark mode.
+    static let contentBackground = Color(nsColor: NSColor(name: NSColor.Name("TorrentCoreContentBackground")) { appearance in
+        appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
+            ? .controlBackgroundColor
+            : NSColor(srgbRed: 0xFB / 255.0, green: 0xF9 / 255.0, blue: 0xF6 / 255.0, alpha: 1)
+    })
+
+    static func environment(_ environment: TorrentCoreConnectionEnvironment) -> Color {
+        switch environment {
+        case .production: productionEnvironment
+        case .test: testEnvironment
+        case .unclassified: unclassifiedEnvironment
+        }
+    }
+}
+
+extension View {
+    /// Content-area background: warm in light mode, no table row stripes, and scroll views and forms show the shared
+    /// background instead of their own.
+    func torrentCoreContentBackground() -> some View {
+        scrollContentBackground(.hidden)
+            .alternatingRowBackgrounds(.disabled)
+            .background(TorrentCoreMacTheme.contentBackground)
+    }
+}
+
 enum TorrentCoreMacErrorPresenter {
     static func message(_ error: any Error) -> String {
         if let localized = error as? LocalizedError,
@@ -41,10 +83,10 @@ struct TorrentCoreMacPhaseBanner: View {
             } icon: {
                 Image(systemName: "exclamationmark.triangle.fill")
             }
-            .foregroundStyle(.orange)
+            .foregroundStyle(TorrentCoreMacTheme.warning)
             .padding(10)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(.orange.opacity(0.1), in: RoundedRectangle(cornerRadius: 8))
+            .background(TorrentCoreMacTheme.warning.opacity(0.1), in: RoundedRectangle(cornerRadius: 8))
             .accessibilityIdentifier("state.stale")
         }
     }
@@ -89,7 +131,7 @@ struct TorrentCoreMacProcessingPausedOverlay: View {
             VStack(spacing: 12) {
                 Image(systemName: isRestarting ? "arrow.clockwise.circle.fill" : "pause.circle.fill")
                     .font(.system(size: 38))
-                    .foregroundStyle(isRestarting ? .blue : .orange)
+                    .foregroundStyle(isRestarting ? TorrentCoreMacTheme.inProgress : TorrentCoreMacTheme.warning)
                 Text(isRestarting ? "Restarting Torrent Processing" : "Torrent Processing Paused")
                     .font(.title2.weight(.semibold))
                 Text(hostStatus.torrentProcessingMessage
@@ -176,7 +218,7 @@ private struct TorrentCoreMacTrailingOverlayModifier<OverlayContent: View>: View
                         Rectangle()
                             .fill(
                                 isResizeHandleHovered
-                                    ? Color.accentColor.opacity(0.14)
+                                    ? TorrentCoreMacTheme.accent.opacity(0.14)
                                     : .clear
                             )
                             .frame(width: 12)

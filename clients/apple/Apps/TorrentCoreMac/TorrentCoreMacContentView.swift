@@ -219,6 +219,7 @@ struct TorrentCoreMacContentView: View {
 
             VStack(spacing: 0) {
                 mainContent
+                    .torrentCoreContentBackground()
 
                 Divider()
                 connectionStatusBar
@@ -661,11 +662,11 @@ struct TorrentCoreMacContentView: View {
     private var connectionStateColor: Color {
         switch session.connectionState {
         case .connected:
-            .green
+            TorrentCoreMacTheme.success
         case .offline:
-            .orange
+            TorrentCoreMacTheme.warning
         case .connecting:
-            .blue
+            TorrentCoreMacTheme.inProgress
         case .notConnected, .noProfile:
             .secondary
         }
@@ -773,7 +774,7 @@ private struct TorrentCoreMacEnvironmentBar: View {
         .foregroundStyle(.white)
         .padding(.horizontal, 12)
         .frame(height: 34)
-        .background(environmentColor, ignoresSafeAreaEdges: [])
+        .background(TorrentCoreMacTheme.environment(environment), ignoresSafeAreaEdges: [])
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(
             "\(environmentTitle) environment, \(profile?.name ?? "No Connection")"
@@ -794,14 +795,6 @@ private struct TorrentCoreMacEnvironmentBar: View {
         case .production: "checkmark.shield.fill"
         case .test: "exclamationmark.triangle.fill"
         case .unclassified: "questionmark.circle.fill"
-        }
-    }
-
-    private var environmentColor: Color {
-        switch environment {
-        case .production: .blue
-        case .test: .red
-        case .unclassified: .gray
         }
     }
 }

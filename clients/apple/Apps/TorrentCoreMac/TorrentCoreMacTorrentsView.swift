@@ -498,6 +498,7 @@ struct TorrentCoreMacTorrentsView: View {
                     torrentID: torrentID,
                     torrentName: selectedItem.name
                 )
+                .torrentCoreContentBackground()
             }
         }
         .sheet(isPresented: $isTrackersPresented) {
@@ -507,6 +508,7 @@ struct TorrentCoreMacTorrentsView: View {
                     torrentID: torrentID,
                     torrentName: selectedItem.name
                 )
+                .torrentCoreContentBackground()
             }
         }
         .onChange(of: selectedTorrentID) { _, newValue in
@@ -713,7 +715,6 @@ struct TorrentCoreMacTorrentsView: View {
             }
         }
         .padding(12)
-        .tint(.orange)
     }
 
     private func resetFilters() {
@@ -2103,11 +2104,11 @@ struct TorrentCoreMacAddMagnetView: View {
 
             if let errorMessage {
                 Label(errorMessage, systemImage: "exclamationmark.triangle")
-                    .foregroundStyle(.red)
+                    .foregroundStyle(TorrentCoreMacTheme.error)
                     .accessibilityIdentifier("addMagnet.error")
             } else if showsMagnetGuidance {
                 Label(TorrentCoreMacMagnetValidation.guidance, systemImage: "exclamationmark.triangle")
-                    .foregroundStyle(.red)
+                    .foregroundStyle(TorrentCoreMacTheme.error)
                     .accessibilityIdentifier("addMagnet.validation")
             }
 
@@ -2165,14 +2166,14 @@ struct TorrentCoreMacAddMagnetView: View {
                 "Categories could not be loaded. You can still add the torrent as Uncategorized.",
                 systemImage: "exclamationmark.triangle"
             )
-            .foregroundStyle(.orange)
+            .foregroundStyle(TorrentCoreMacTheme.warning)
             .accessibilityIdentifier("addMagnet.categories.unavailable")
         case .stale:
             Label(
                 "Categories could not be updated. Showing the last available values.",
                 systemImage: "exclamationmark.triangle"
             )
-            .foregroundStyle(.orange)
+            .foregroundStyle(TorrentCoreMacTheme.warning)
             .accessibilityIdentifier("addMagnet.categories.stale")
         case .idle, .loading, .current:
             EmptyView()

@@ -566,7 +566,7 @@ struct TorrentCoreMacServiceSettingsView: View {
                         "Saved engine or payload settings require a service restart.",
                         systemImage: "arrow.clockwise.circle"
                     )
-                    .foregroundStyle(.orange)
+                    .foregroundStyle(TorrentCoreMacTheme.warning)
                 }
                 LabeledContent(
                     "Applied peer exchange",
@@ -1250,7 +1250,7 @@ struct TorrentCoreMacServiceSettingsView: View {
         if let validationError {
             Label(validationError, systemImage: "exclamationmark.triangle")
                 .font(.caption)
-                .foregroundStyle(.red)
+                .foregroundStyle(TorrentCoreMacTheme.error)
                 .accessibilityIdentifier("serviceSettings.validationError")
         }
     }

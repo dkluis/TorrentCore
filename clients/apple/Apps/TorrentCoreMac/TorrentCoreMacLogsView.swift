@@ -469,7 +469,6 @@ struct TorrentCoreMacLogsView: View {
             }
         }
         .padding(12)
-        .tint(.orange)
     }
 
     private var logTable: some View {
@@ -1032,8 +1031,8 @@ struct TorrentCoreMacLogsView: View {
 
     private func color(for level: String?) -> Color {
         switch level?.lowercased() {
-        case "warning": .orange
-        case "error", "critical": .red
+        case "warning": TorrentCoreMacTheme.warning
+        case "error", "critical": TorrentCoreMacTheme.error
         case "debug", "trace": .secondary
         default: .primary
         }

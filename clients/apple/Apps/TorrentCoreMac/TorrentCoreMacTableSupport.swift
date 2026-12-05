@@ -397,9 +397,9 @@ enum TorrentCoreMacNoticeKind: Equatable {
 
     var color: Color {
         switch self {
-        case .success: .green
-        case .warning: .orange
-        case .error: .red
+        case .success: TorrentCoreMacTheme.success
+        case .warning: TorrentCoreMacTheme.warning
+        case .error: TorrentCoreMacTheme.error
         }
     }
 

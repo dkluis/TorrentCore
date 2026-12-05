@@ -66,6 +66,7 @@ struct TorrentCoreMacApp: App {
     var body: some Scene {
         Window("TorrentCore", id: "main") {
             TorrentCoreMacContentView(session: session)
+                .tint(TorrentCoreMacTheme.accent)
                 .preferredColorScheme(appearance.colorScheme)
         }
         .defaultSize(
@@ -84,6 +85,7 @@ struct TorrentCoreMacApp: App {
 
         Settings {
             TorrentCoreMacSettingsView(session: session)
+                .tint(TorrentCoreMacTheme.accent)
                 .preferredColorScheme(appearance.colorScheme)
         }
     }

@@ -113,12 +113,13 @@ struct TorrentCoreMacSettingsView: View {
             if let errorMessage {
                 Section {
                     Label(errorMessage, systemImage: "exclamationmark.triangle")
-                        .foregroundStyle(.red)
+                        .foregroundStyle(TorrentCoreMacTheme.error)
                 }
             }
         }
         .formStyle(.grouped)
         .padding(12)
+        .torrentCoreContentBackground()
         .frame(width: 520, height: 440)
     }
 

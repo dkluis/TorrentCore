@@ -201,14 +201,14 @@ struct TorrentCoreMacDashboardView: View {
                 Text(vpnOperatorMessage(status))
                     .foregroundStyle(
                         status.torrentProcessingAvailable == false
-                            ? Color.orange
+                            ? TorrentCoreMacTheme.warning
                             : Color.secondary
                     )
                 if let recoveryMessage = status.expressVPNRecoveryMessage,
                    !recoveryMessage.isEmpty
                 {
                     Text(recoveryMessage)
-                        .foregroundStyle(.orange)
+                        .foregroundStyle(TorrentCoreMacTheme.warning)
                 }
             }
             .padding(.top, 4)

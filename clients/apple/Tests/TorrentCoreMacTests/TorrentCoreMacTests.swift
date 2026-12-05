@@ -289,3 +289,35 @@ func trackerExportKeepsEveryReceivedFieldInStableOrder() throws {
     #expect(TorrentCoreMacTrackersSheet.exportHeaders.last == "Warning Message")
     #expect(row.last == tracker.warningMessage)
 }
+
+@Test
+func nativeViewsUseThemeRolesInsteadOfLiteralColours() throws {
+    // UI-001 slice 2: one colour definition (TorrentCoreMacTheme); views use its roles, never a literal colour.
+    let appFolder = URL(fileURLWithPath: #filePath)
+        .deletingLastPathComponent()
+        .deletingLastPathComponent()
+        .deletingLastPathComponent()
+        .appendingPathComponent("Apps/TorrentCoreMac", isDirectory: true)
+    let files = try FileManager.default.contentsOfDirectory(at: appFolder, includingPropertiesForKeys: nil)
+        .filter { $0.pathExtension == "swift" }
+    #expect(files.count > 10)
+    let literal = try NSRegularExpression(
+        pattern: #"\.(orange|red|green|blue|yellow|purple|pink|teal|mint|cyan|indigo|brown|gray|grey)\b|\bColor\(|\bNSColor\(|accentColor"#
+    )
+    var violations: [String] = []
+    for file in files {
+        var text = try String(contentsOf: file, encoding: .utf8)
+        if let start = text.range(of: "enum TorrentCoreMacTheme {"),
+           let end = text.range(of: "\n}\n", range: start.upperBound..<text.endIndex)
+        {
+            text.removeSubrange(start.lowerBound..<end.upperBound)
+        }
+        for (index, line) in text.components(separatedBy: "\n").enumerated() {
+            let range = NSRange(line.startIndex..., in: line)
+            if literal.firstMatch(in: line, range: range) != nil {
+                violations.append("\(file.lastPathComponent) line \(index + 1): \(line.trimmingCharacters(in: .whitespaces))")
+            }
+        }
+    }
+    #expect(violations.isEmpty, "Use TorrentCoreMacTheme roles: \(violations.joined(separator: "; "))")
+}

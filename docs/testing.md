@@ -161,6 +161,9 @@ Milestone 5B coverage verifies the additive History callback Final Result summar
 Summary fallback from display message to Final Result, the four callback feedback fields in the History inspector, and
 copying the complete stored magnet URI to the macOS pasteboard.
 
+UI-001 slice 2 adds `nativeViewsUseThemeRolesInsteadOfLiteralColours`: Native views must use `TorrentCoreMacTheme`
+roles, never a literal colour.
+
 The `TorrentCoreMac` scheme includes a unit target and a fixture-only UI target. Compile both without launching an app:
 
 ```bash
@@ -175,6 +178,9 @@ xcodebuild \
   CODE_SIGNING_ALLOWED=NO \
   build-for-testing
 ```
+
+The unit target runs inside the TorrentCore app as its test host, which loads the saved connection; do not execute it
+while that connection points at a live installation.
 
 Run `TorrentCoreMacUITests` only from a normal development-signed test build. The target supplies
 `--torrentcore-ui-fixtures`, which uses an in-memory service and never reads a saved endpoint or contacts a live

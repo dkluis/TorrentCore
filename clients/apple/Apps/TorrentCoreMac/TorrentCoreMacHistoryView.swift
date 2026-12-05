@@ -605,12 +605,11 @@ struct TorrentCoreMacHistoryView: View {
             if !isTorrentIDFilterValid {
                 Text("Enter a valid Torrent ID.")
                     .font(.caption)
-                    .foregroundStyle(.red)
+                    .foregroundStyle(TorrentCoreMacTheme.error)
                     .accessibilityIdentifier("history.torrentIDFilter.error")
             }
         }
         .padding(12)
-        .tint(.orange)
     }
 
     private var abandonmentSummary: some View {

@@ -23,7 +23,7 @@ struct TorrentCoreMacConnectionView: View {
                             Text(profile.environment.displayName)
                                 .font(.caption)
                                 .fontWeight(.semibold)
-                                .foregroundStyle(environmentColor(profile.environment))
+                                .foregroundStyle(TorrentCoreMacTheme.environment(profile.environment))
                             Text(profile.baseURL.absoluteString)
                                 .font(.caption)
                                 .foregroundStyle(.secondary)
@@ -32,7 +32,7 @@ struct TorrentCoreMacConnectionView: View {
                         Spacer()
                         if profile.id == session.preferences.activeProfileID {
                             Image(systemName: "checkmark.circle.fill")
-                                .foregroundStyle(.green)
+                                .foregroundStyle(TorrentCoreMacTheme.success)
                                 .accessibilityLabel("Active connection")
                         }
                     }
@@ -111,7 +111,7 @@ struct TorrentCoreMacConnectionView: View {
                         Label(feedback.message, systemImage: feedback.isError
                             ? "exclamationmark.triangle"
                             : "checkmark.circle")
-                            .foregroundStyle(feedback.isError ? .red : .green)
+                            .foregroundStyle(feedback.isError ? TorrentCoreMacTheme.error : TorrentCoreMacTheme.success)
                             .accessibilityIdentifier(
                                 feedback.isError ? "connection.error" : "connection.success"
                             )
@@ -210,11 +210,11 @@ struct TorrentCoreMacConnectionView: View {
             }
         case .connected:
             Label("Connected", systemImage: "checkmark.circle.fill")
-                .foregroundStyle(.green)
+                .foregroundStyle(TorrentCoreMacTheme.success)
         case let .offline(_, attemptedAt, message):
             VStack(alignment: .leading, spacing: 4) {
                 Label("Offline", systemImage: "network.slash")
-                    .foregroundStyle(.orange)
+                    .foregroundStyle(TorrentCoreMacTheme.warning)
                 Text(message)
                     .font(.caption)
                 Text("Last attempted \(TorrentCoreDisplayFormatter.timestamp(attemptedAt))")
@@ -386,16 +386,6 @@ struct TorrentCoreMacConnectionView: View {
                     isError: true
                 )
             }
-        }
-    }
-
-    private func environmentColor(
-        _ environment: TorrentCoreConnectionEnvironment
-    ) -> Color {
-        switch environment {
-        case .production: .blue
-        case .test: .red
-        case .unclassified: .gray
         }
     }
 }
