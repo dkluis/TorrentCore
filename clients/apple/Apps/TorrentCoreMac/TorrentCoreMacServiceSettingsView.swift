@@ -294,10 +294,10 @@ struct TorrentCoreMacServiceSettingsView: View {
         HStack {
             VStack(alignment: .leading, spacing: 3) {
                 Text(selectedGroup.title)
-                    .font(.title2.weight(.semibold))
+                    .torrentCoreFont(.title2, weight: .semibold)
                 if let actionMessage {
                     Text(actionMessage)
-                        .font(.caption)
+                        .torrentCoreFont(.caption)
                         .foregroundStyle(.secondary)
                 } else {
                     Text(
@@ -305,7 +305,7 @@ struct TorrentCoreMacServiceSettingsView: View {
                             ? "Cleanup actions permanently delete eligible records from the connected TorrentCore installation."
                             : "Changes are saved to the connected TorrentCore installation."
                     )
-                        .font(.caption)
+                        .torrentCoreFont(.caption)
                         .foregroundStyle(.secondary)
                 }
             }
@@ -415,7 +415,7 @@ struct TorrentCoreMacServiceSettingsView: View {
                         TorrentCoreMacHelpLabel("Prohibited payload extensions", content: TorrentCoreHelpCatalog.Settings.prohibitedPayloadExtensions)
                     }
                     Text("Comma-separated final extensions. TV/Movie torrents require video and reject any prohibited file, including mixed payloads. List changes apply only after Service restart, to existing and new torrents. Other categories are unaffected.")
-                        .font(.caption).foregroundStyle(.secondary)
+                        .torrentCoreFont(.caption).foregroundStyle(.secondary)
                 }
                 Section("Completed Torrent Cleanup") {
                     choiceField(
@@ -627,7 +627,7 @@ struct TorrentCoreMacServiceSettingsView: View {
                         .accessibilityIdentifier("serviceSettings.piaSelected")
                     if draft.wrappedValue.piaSelected {
                         Text("PIA background mode must be enabled on the Service host. Recovery preserves your PIA connection settings.")
-                            .font(.caption)
+                            .torrentCoreFont(.caption)
                             .foregroundStyle(.secondary)
                     }
                     choiceField(
@@ -654,7 +654,7 @@ struct TorrentCoreMacServiceSettingsView: View {
                 Text(
                     "These values apply live. Interval edits take effect at the next scheduled check without resetting the current countdown."
                 )
-                .font(.caption)
+                .torrentCoreFont(.caption)
                 .foregroundStyle(.secondary)
                 validationMessage
             }
@@ -671,7 +671,7 @@ struct TorrentCoreMacServiceSettingsView: View {
                 Text(
                     "This setting controls synchronization timing summaries and optional payload-rejection Debug records. Errors, slow-operation warnings, and torrent processing remain enabled."
                 )
-                .font(.caption)
+                .torrentCoreFont(.caption)
                 .foregroundStyle(.secondary)
                 validationMessage
             }
@@ -732,7 +732,7 @@ struct TorrentCoreMacServiceSettingsView: View {
                 Text(
                     "The API key is kept only in this unsaved form and sent directly to TorrentCore when you save. The Mac app does not persist or log it."
                 )
-                .font(.caption)
+                .torrentCoreFont(.caption)
                 .foregroundStyle(.secondary)
                 validationMessage
             }
@@ -751,7 +751,7 @@ struct TorrentCoreMacServiceSettingsView: View {
                     Text(
                         "Delete log entries strictly before Service-local 00:00:00 on the selected date. Logs associated with torrents still in the live torrent table are protected."
                     )
-                    .font(.callout)
+                    .torrentCoreFont(.callout)
                     .foregroundStyle(.secondary)
 
                     DatePicker(
@@ -781,7 +781,7 @@ struct TorrentCoreMacServiceSettingsView: View {
                     Text(
                         "Delete history records whose Last Updated value is strictly before Service-local 00:00:00 on the selected date. Records associated with torrents still in the live torrent table are protected."
                     )
-                    .font(.callout)
+                    .torrentCoreFont(.callout)
                     .foregroundStyle(.secondary)
 
                     DatePicker(
@@ -811,7 +811,7 @@ struct TorrentCoreMacServiceSettingsView: View {
                     Text(
                         "Delete torrent-scoped logs whose Torrent ID is no longer present in the live torrent table."
                     )
-                    .font(.callout)
+                    .torrentCoreFont(.callout)
                     .foregroundStyle(.secondary)
 
                     Button("Delete Orphan Logs", role: .destructive) {
@@ -844,7 +844,7 @@ struct TorrentCoreMacServiceSettingsView: View {
                     .accessibilityIdentifier("serviceSettings.categories.grid")
 
                     Text("Edit any category in place, then save all changed rows together.")
-                        .font(.caption)
+                        .torrentCoreFont(.caption)
                         .foregroundStyle(.secondary)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -1249,7 +1249,7 @@ struct TorrentCoreMacServiceSettingsView: View {
     private var validationMessage: some View {
         if let validationError {
             Label(validationError, systemImage: "exclamationmark.triangle")
-                .font(.caption)
+                .torrentCoreFont(.caption)
                 .foregroundStyle(TorrentCoreMacTheme.error)
                 .accessibilityIdentifier("serviceSettings.validationError")
         }
@@ -1328,7 +1328,7 @@ struct TorrentCoreMacServiceSettingsView: View {
                 Text(title)
             }
         }
-        .font(.caption.weight(.semibold))
+        .torrentCoreFont(.caption, weight: .semibold)
         .frame(width: width, alignment: .leading)
     }
 

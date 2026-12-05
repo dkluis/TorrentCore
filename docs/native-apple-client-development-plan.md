@@ -12,6 +12,9 @@ Milestone 5 is in progress; its automated hardening stage was completed on July 
 completed on July 26, 2026, and Stage 5D acceptance passed on Apple Silicon systems running macOS 26 and macOS 27.
 Off-site routed-VPN verification remains environmentally deferred.
 
+The phone app (`TorrentCoreMobile`) will be made obsolete in the near future (operator, 2026-12-05). It is not
+included in any coding, testing, or building.
+
 ## Outcome
 
 Build native macOS and iOS/iPadOS operator clients for TorrentCore without moving engine, persistence, queueing,

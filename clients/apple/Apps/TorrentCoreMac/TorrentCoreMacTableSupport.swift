@@ -39,7 +39,7 @@ enum TorrentCoreMacTableSupport {
         minimum: CGFloat,
         maximum: CGFloat
     ) -> CGFloat {
-        let font = NSFont.systemFont(ofSize: NSFont.systemFontSize)
+        let font = TorrentCoreMacText.columnMeasurementFont
         let attributes: [NSAttributedString.Key: Any] = [.font: font]
         let widest = values.reduce(CGFloat.zero) { width, value in
             max(width, (value as NSString).size(withAttributes: attributes).width)
@@ -91,9 +91,9 @@ where Field: CaseIterable & Codable & Hashable & Identifiable,
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             Text("Sort Order")
-                .font(.headline)
+                .torrentCoreFont(.headline)
             Text("The first field has the highest priority.")
-                .font(.caption)
+                .torrentCoreFont(.caption)
                 .foregroundStyle(.secondary)
 
             if descriptors.isEmpty {
@@ -421,13 +421,13 @@ private struct TorrentCoreMacToastModifier: ViewModifier {
                 if let notice {
                     HStack(alignment: .top, spacing: 10) {
                         Image(systemName: notice.kind.systemImage)
-                            .font(.title3)
+                            .torrentCoreFont(.title3)
 
                         VStack(alignment: .leading, spacing: 3) {
                             Text(notice.kind.title)
-                                .font(.headline)
+                                .torrentCoreFont(.headline)
                             Text(notice.message)
-                                .font(.callout)
+                                .torrentCoreFont(.callout)
                                 .fixedSize(horizontal: false, vertical: true)
                         }
 

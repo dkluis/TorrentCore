@@ -321,3 +321,36 @@ func nativeViewsUseThemeRolesInsteadOfLiteralColours() throws {
     }
     #expect(violations.isEmpty, "Use TorrentCoreMacTheme roles: \(violations.joined(separator: "; "))")
 }
+
+@Test
+func nativeViewsUseSharedTextStylesInsteadOfFixedFonts() throws {
+    // UI-001 slice 3: every font is made in TorrentCoreMacText; views use torrentCoreFont, never a fixed font or size,
+    // so all text follows the Text Size setting.
+    let appFolder = URL(fileURLWithPath: #filePath)
+        .deletingLastPathComponent()
+        .deletingLastPathComponent()
+        .deletingLastPathComponent()
+        .appendingPathComponent("Apps/TorrentCoreMac", isDirectory: true)
+    let files = try FileManager.default.contentsOfDirectory(at: appFolder, includingPropertiesForKeys: nil)
+        .filter { $0.pathExtension == "swift" }
+    #expect(files.count > 10)
+    let fixed = try NSRegularExpression(
+        pattern: #"(?<!TorrentCoreMacText)\.font\((?!TorrentCoreMacText\.)|\.system\(size:|\bNSFont\b|\bFont\.(system|custom)\(|\.custom\("#
+    )
+    var violations: [String] = []
+    for file in files {
+        var text = try String(contentsOf: file, encoding: .utf8)
+        if let start = text.range(of: "enum TorrentCoreMacText {"),
+           let end = text.range(of: "\n}\n", range: start.upperBound..<text.endIndex)
+        {
+            text.removeSubrange(start.lowerBound..<end.upperBound)
+        }
+        for line in text.components(separatedBy: "\n") {
+            let range = NSRange(line.startIndex..., in: line)
+            if fixed.firstMatch(in: line, range: range) != nil {
+                violations.append("\(file.lastPathComponent): \(line.trimmingCharacters(in: .whitespaces))")
+            }
+        }
+    }
+    #expect(violations.isEmpty, "Use torrentCoreFont: \(violations.joined(separator: "; "))")
+}

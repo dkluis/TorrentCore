@@ -266,7 +266,7 @@ struct TorrentCoreMacDashboardView: View {
     private func transferMetrics(status: TorrentCoreHostStatus) -> some View {
         VStack(alignment: .leading, spacing: 10) {
             Text("Current Transfer")
-                .font(.headline)
+                .torrentCoreFont(.headline)
             LazyVGrid(columns: metricColumns, alignment: .leading, spacing: 12) {
                 TorrentCoreMacMetric(
                     title: "Download",
@@ -395,7 +395,7 @@ struct TorrentCoreMacDashboardView: View {
                                         .fontWeight(.semibold)
                                     Spacer()
                                     Text(TorrentCoreDisplayFormatter.timestamp(event.occurredAt))
-                                        .font(.caption)
+                                        .torrentCoreFont(.caption)
                                         .foregroundStyle(.secondary)
                                 }
                                 if let message = event.message, !message.isEmpty {
@@ -403,7 +403,7 @@ struct TorrentCoreMacDashboardView: View {
                                 }
                                 if let category = event.category, !category.isEmpty {
                                     Text(category)
-                                        .font(.caption)
+                                        .torrentCoreFont(.caption)
                                         .foregroundStyle(.secondary)
                                 }
                             }

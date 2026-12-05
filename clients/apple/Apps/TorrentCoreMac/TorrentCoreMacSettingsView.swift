@@ -38,6 +38,8 @@ struct TorrentCoreMacSettingsView: View {
 
     @AppStorage(TorrentCoreMacAppearance.storageKey)
     private var appearanceRawValue = TorrentCoreMacAppearance.system.rawValue
+    @AppStorage(TorrentCoreMacText.textSizeStorageKey)
+    private var textSizeRawValue = TorrentCoreTextSize.defaultValue.rawValue
     @State private var errorMessage: String?
 
     var body: some View {
@@ -52,7 +54,18 @@ struct TorrentCoreMacSettingsView: View {
                 .accessibilityIdentifier("settings.appearance")
 
                 Text("System follows the appearance selected in macOS. Light and Dark apply only to TorrentCore on this Mac.")
-                    .font(.caption)
+                    .torrentCoreFont(.caption)
+                    .foregroundStyle(.secondary)
+
+                Picker("Text Size", selection: textSizeSelection) {
+                    ForEach(TorrentCoreTextSize.allCases) { textSize in
+                        Text(textSize.title).tag(textSize)
+                    }
+                }
+                .accessibilityIdentifier("settings.textSize")
+
+                Text("Text Size applies to all TorrentCore text on this Mac. View → Make Text Bigger (⌘+) and Make Text Smaller (⌘−) change it too.")
+                    .torrentCoreFont(.caption)
                     .foregroundStyle(.secondary)
             }
 
@@ -93,7 +106,7 @@ struct TorrentCoreMacSettingsView: View {
                 .accessibilityIdentifier("settings.refreshInterval")
 
                 Text("Refresh applies only to the open screen while TorrentCore is in the foreground. Manual Refresh remains available when Auto Refresh is off.")
-                    .font(.caption)
+                    .torrentCoreFont(.caption)
                     .foregroundStyle(.secondary)
             }
 
@@ -106,7 +119,7 @@ struct TorrentCoreMacSettingsView: View {
                         .textSelection(.enabled)
                 }
                 Text("Create, edit, test, select, or delete connections from the Connection screen in the main window.")
-                    .font(.caption)
+                    .torrentCoreFont(.caption)
                     .foregroundStyle(.secondary)
             }
 
@@ -120,7 +133,7 @@ struct TorrentCoreMacSettingsView: View {
         .formStyle(.grouped)
         .padding(12)
         .torrentCoreContentBackground()
-        .frame(width: 520, height: 440)
+        .frame(width: 520, height: 500)
     }
 
     private var appearanceSelection: Binding<TorrentCoreMacAppearance> {
@@ -129,6 +142,13 @@ struct TorrentCoreMacSettingsView: View {
                 TorrentCoreMacAppearance(rawValue: appearanceRawValue) ?? .system
             },
             set: { appearanceRawValue = $0.rawValue }
+        )
+    }
+
+    private var textSizeSelection: Binding<TorrentCoreTextSize> {
+        Binding(
+            get: { TorrentCoreMacText.textSize(rawValue: textSizeRawValue) },
+            set: { textSizeRawValue = $0.rawValue }
         )
     }
 

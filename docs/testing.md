@@ -163,6 +163,9 @@ copying the complete stored magnet URI to the macOS pasteboard.
 
 UI-001 slice 2 adds `nativeViewsUseThemeRolesInsteadOfLiteralColours`: Native views must use `TorrentCoreMacTheme`
 roles, never a literal colour.
+Slice 3 adds `nativeViewsUseSharedTextStylesInsteadOfFixedFonts`: views use `torrentCoreFont`, never a fixed font or
+size, so all text follows the Text Size setting. The package test `textSizeStepsRunFromSmallerToLargest` covers the
+five sizes.
 
 The `TorrentCoreMac` scheme includes a unit target and a fixture-only UI target. Compile both without launching an app:
 

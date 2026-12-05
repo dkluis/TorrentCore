@@ -20,6 +20,8 @@ These instructions apply to the native Apple clients under `clients/apple/`.
 - macOS implementation first
 - shared non-UI implementation in `Packages/TorrentCoreKit`
 - platform-specific presentation in `Apps/TorrentCoreMac` and `Apps/TorrentCoreMobile`
+- `TorrentCoreMobile` (the phone app) will be made obsolete in the near future (operator, 2026-12-05). It is not
+  included in any coding, testing, or building, even when `Packages/TorrentCoreKit` changes.
 
 ## Runtime And Preview Rules
 
@@ -56,20 +58,10 @@ xcodebuild \
   OBJROOT=/private/tmp/torrentcore-apple-mac-intermediates \
   CODE_SIGNING_ALLOWED=NO \
   build
-
-xcodebuild \
-  -project clients/apple/TorrentCoreApple.xcodeproj \
-  -scheme TorrentCoreMobile \
-  -configuration Debug \
-  -destination 'generic/platform=iOS Simulator' \
-  -skipPackagePluginValidation \
-  SYMROOT=/private/tmp/torrentcore-apple-mobile-products \
-  OBJROOT=/private/tmp/torrentcore-apple-mobile-intermediates \
-  CODE_SIGNING_ALLOWED=NO \
-  build
 ```
 
-Run the relevant Swift tests and target builds before finishing Apple-client changes. If a service contract changes,
+Run the relevant Swift tests and the `TorrentCoreMac` build before finishing Apple-client changes. Do not build or test
+`TorrentCoreMobile` (see Platforms And Targets). If a service contract changes,
 also update .NET callers and tests and run the relevant .NET verification.
 
 Keep unsigned command-line products under an explicit temporary `SYMROOT` and `OBJROOT`. Never place an unsigned app

@@ -110,6 +110,55 @@ public enum TorrentCoreRefreshInterval: Int, CaseIterable, Codable, Hashable, Se
     }
 }
 
+/// Operator text size for this Mac (UI-001 slice 3, Native UI Baseline: Text Size). `standard` is the macOS size for
+/// every text style.
+public enum TorrentCoreTextSize: String, CaseIterable, Codable, Hashable, Identifiable, Sendable {
+    case smaller
+    case standard
+    case large
+    case larger
+    case largest
+
+    public static let defaultValue = Self.standard
+
+    public var id: String { rawValue }
+
+    public var title: String {
+        switch self {
+        case .smaller: "Smaller"
+        case .standard: "Standard"
+        case .large: "Large"
+        case .larger: "Larger"
+        case .largest: "Largest"
+        }
+    }
+
+    /// Factor applied to the macOS size of each text style.
+    public var scale: Double {
+        switch self {
+        case .smaller: 0.9
+        case .standard: 1
+        case .large: 1.15
+        case .larger: 1.3
+        case .largest: 1.5
+        }
+    }
+
+    /// The next size up, or `nil` at the largest size.
+    public var bigger: TorrentCoreTextSize? {
+        let all = Self.allCases
+        guard let index = all.firstIndex(of: self), index + 1 < all.count else { return nil }
+        return all[index + 1]
+    }
+
+    /// The next size down, or `nil` at the smallest size.
+    public var smaller: TorrentCoreTextSize? {
+        let all = Self.allCases
+        guard let index = all.firstIndex(of: self), index > 0 else { return nil }
+        return all[index - 1]
+    }
+}
+
 public struct TorrentCoreClientPreferences: Codable, Equatable, Sendable {
     public static let currentSchemaVersion = 2
 

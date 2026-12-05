@@ -21,11 +21,11 @@ struct TorrentCoreMacConnectionView: View {
                         VStack(alignment: .leading, spacing: 2) {
                             Text(profile.name)
                             Text(profile.environment.displayName)
-                                .font(.caption)
+                                .torrentCoreFont(.caption)
                                 .fontWeight(.semibold)
                                 .foregroundStyle(TorrentCoreMacTheme.environment(profile.environment))
                             Text(profile.baseURL.absoluteString)
-                                .font(.caption)
+                                .torrentCoreFont(.caption)
                                 .foregroundStyle(.secondary)
                                 .lineLimit(1)
                         }
@@ -82,7 +82,7 @@ struct TorrentCoreMacConnectionView: View {
                         )
                     }
                     Text("Enter an HTTP or HTTPS hostname or IP address with an optional port. The connection can be saved while its LAN or VPN is unavailable.")
-                        .font(.caption)
+                        .torrentCoreFont(.caption)
                         .foregroundStyle(.secondary)
                     Picker("Environment", selection: $environment) {
                         ForEach(TorrentCoreConnectionEnvironment.allCases) { environment in
@@ -92,7 +92,7 @@ struct TorrentCoreMacConnectionView: View {
                     .accessibilityIdentifier("connection.environment")
                     if environment == .unclassified {
                         Text("Choose Production or Test before saving this connection.")
-                            .font(.caption)
+                            .torrentCoreFont(.caption)
                             .foregroundStyle(.secondary)
                     }
                 } header: {
@@ -216,9 +216,9 @@ struct TorrentCoreMacConnectionView: View {
                 Label("Offline", systemImage: "network.slash")
                     .foregroundStyle(TorrentCoreMacTheme.warning)
                 Text(message)
-                    .font(.caption)
+                    .torrentCoreFont(.caption)
                 Text("Last attempted \(TorrentCoreDisplayFormatter.timestamp(attemptedAt))")
-                    .font(.caption)
+                    .torrentCoreFont(.caption)
                     .foregroundStyle(.secondary)
             }
         }

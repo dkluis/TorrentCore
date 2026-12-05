@@ -122,6 +122,7 @@ private enum TorrentCoreMacLogColumn: String, CaseIterable, Identifiable {
 }
 
 struct TorrentCoreMacLogsView: View {
+    @Environment(\.torrentCoreTextScale) private var textScale
     static let defaultQuery = TorrentCoreLogQuery(take: 1_000)
 
     let session: TorrentCoreFeatureSession
@@ -221,7 +222,7 @@ struct TorrentCoreMacLogsView: View {
                     "Showing the most recent \(query.take.formatted()) log entries. Narrow the server filters to inspect older activity.",
                     systemImage: "ellipsis.rectangle"
                 )
-                .font(.caption)
+                .torrentCoreFont(.caption)
                 .foregroundStyle(.secondary)
                 .padding(.horizontal, 12)
                 .padding(.vertical, 8)
@@ -478,7 +479,7 @@ struct TorrentCoreMacLogsView: View {
             sortOrder: tableSortOrder,
             columnCustomization: $columnCustomization
         ) {
-            TableColumn(sortHeaderTitle(.occurredAt), value: \.occurredAt) {
+            TableColumn(columnTitle(.occurredAt), value: \.occurredAt) {
                 Text(TorrentCoreDisplayFormatter.timestamp($0.log.occurredAt))
                     .monospacedDigit()
             }
@@ -486,7 +487,7 @@ struct TorrentCoreMacLogsView: View {
             .defaultVisibility(.visible)
             .customizationID("when")
 
-            TableColumn(sortHeaderTitle(.level), value: \.level, comparator: .localizedStandard) {
+            TableColumn(columnTitle(.level), value: \.level, comparator: .localizedStandard) {
                 Text($0.level)
                     .foregroundStyle(color(for: $0.log.level))
                     .accessibilityIdentifier("logs.row")
@@ -495,7 +496,7 @@ struct TorrentCoreMacLogsView: View {
             .defaultVisibility(.visible)
             .customizationID("level")
 
-            TableColumn(sortHeaderTitle(.category), value: \.category, comparator: .localizedStandard) {
+            TableColumn(columnTitle(.category), value: \.category, comparator: .localizedStandard) {
                 Text($0.category)
             }
             .width(min: 125, ideal: 155)
@@ -503,7 +504,7 @@ struct TorrentCoreMacLogsView: View {
             .customizationID("category")
 
             TableColumn(
-                sortHeaderTitle(.eventType),
+                columnTitle(.eventType),
                 value: \.eventType,
                 comparator: .localizedStandard
             ) { item in
@@ -527,7 +528,7 @@ struct TorrentCoreMacLogsView: View {
             .defaultVisibility(.visible)
             .customizationID("event")
 
-            TableColumn(sortHeaderTitle(.message), value: \.message, comparator: .localizedStandard) {
+            TableColumn(columnTitle(.message), value: \.message, comparator: .localizedStandard) {
                 Text($0.message)
                     .lineLimit(2)
             }
@@ -536,14 +537,14 @@ struct TorrentCoreMacLogsView: View {
             .disabledCustomizationBehavior(.visibility)
             .customizationID("message")
 
-            TableColumn(sortHeaderTitle(.logEntryID), value: \.logEntryID) {
+            TableColumn(columnTitle(.logEntryID), value: \.logEntryID) {
                 Text($0.logEntryID.formatted()).monospacedDigit()
             }
             .width(min: 80, ideal: 100)
             .defaultVisibility(.hidden)
             .customizationID("logEntryID")
 
-            TableColumn(sortHeaderTitle(.torrentID), value: \.torrentID, comparator: .localizedStandard) {
+            TableColumn(columnTitle(.torrentID), value: \.torrentID, comparator: .localizedStandard) {
                 Text(TorrentCoreDisplayFormatter.operatorValue($0.log.torrentID?.uuidString))
             }
             .width(min: 220, ideal: 285)
@@ -551,7 +552,7 @@ struct TorrentCoreMacLogsView: View {
             .customizationID("torrentID")
 
             TableColumn(
-                sortHeaderTitle(.serviceInstanceID),
+                columnTitle(.serviceInstanceID),
                 value: \.serviceInstanceID,
                 comparator: .localizedStandard
             ) {
@@ -561,16 +562,16 @@ struct TorrentCoreMacLogsView: View {
             .defaultVisibility(.hidden)
             .customizationID("serviceInstanceID")
 
-            TableColumn(sortHeaderTitle(.traceID), value: \.traceID, comparator: .localizedStandard) {
+            TableColumn(columnTitle(.traceID), value: \.traceID, comparator: .localizedStandard) {
                 Text(TorrentCoreDisplayFormatter.operatorValue($0.log.traceID))
             }
             .width(min: 160, ideal: 240)
             .defaultVisibility(.hidden)
             .customizationID("traceID")
 
-            TableColumn(sortHeaderTitle(.detailsJSON), value: \.detailsJSON, comparator: .localizedStandard) {
+            TableColumn(columnTitle(.detailsJSON), value: \.detailsJSON, comparator: .localizedStandard) {
                 Text(TorrentCoreDisplayFormatter.operatorValue($0.log.detailsJSON))
-                    .font(.body.monospaced())
+                    .torrentCoreFont(.body, monospaced: true)
                     .lineLimit(2)
             }
             .width(min: 220, ideal: 420)
@@ -644,6 +645,11 @@ struct TorrentCoreMacLogsView: View {
         .accessibilityIdentifier("logs.export")
     }
 
+    /// Column title that follows the Text Size setting.
+    private func columnTitle(_ field: TorrentCoreMacLogSortField) -> Text {
+        TorrentCoreMacText.columnTitle(sortHeaderTitle(field), scale: textScale)
+    }
+
     private func sortHeaderTitle(_ field: TorrentCoreMacLogSortField) -> String {
         guard let index = sortDescriptors.firstIndex(where: { $0.field == field }) else {
             return field.title
@@ -695,7 +701,7 @@ struct TorrentCoreMacLogsView: View {
                 VStack(alignment: .leading, spacing: 12) {
                     HStack {
                         Text(log.eventType ?? "Log Entry")
-                            .font(.title2.weight(.semibold))
+                            .torrentCoreFont(.title2, weight: .semibold)
                         TorrentCoreMacHelpButton(
                             content: TorrentCoreHelpCatalog.Logs.selectedEntry
                         )
@@ -739,9 +745,9 @@ struct TorrentCoreMacLogsView: View {
                     if let details = log.detailsJSON, !details.isEmpty {
                         Divider()
                         Text("Details")
-                            .font(.headline)
+                            .torrentCoreFont(.headline)
                         Text(details)
-                            .font(.body.monospaced())
+                            .torrentCoreFont(.body, monospaced: true)
                             .textSelection(.enabled)
                     }
                 }

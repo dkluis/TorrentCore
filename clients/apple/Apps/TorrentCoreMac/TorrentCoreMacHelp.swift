@@ -11,7 +11,7 @@ struct TorrentCoreMacHelpButton: View {
             isPresented.toggle()
         } label: {
             Image(systemName: "info.circle")
-                .font(.system(size: 11, weight: .medium))
+                .torrentCoreFont(pointSize: 11, weight: .medium)
                 .foregroundStyle(.secondary)
                 .contentShape(Rectangle())
         }
@@ -22,11 +22,11 @@ struct TorrentCoreMacHelpButton: View {
         .popover(isPresented: $isPresented, arrowEdge: .trailing) {
             VStack(alignment: .leading, spacing: 10) {
                 Text(content.label)
-                    .font(.headline)
+                    .torrentCoreFont(.headline)
                 Text(content.summary)
-                    .font(.subheadline.weight(.medium))
+                    .torrentCoreFont(.subheadline, weight: .medium)
                 Text(content.detail)
-                    .font(.subheadline)
+                    .torrentCoreFont(.subheadline)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }

@@ -316,6 +316,7 @@ private extension TorrentCoreTorrentListItem {
 }
 
 struct TorrentCoreMacTorrentsView: View {
+    @Environment(\.torrentCoreTextScale) private var textScale
     @AppStorage("TorrentCore.Mac.Torrents.StateFilter.v1")
     private var storedStateFilter = ""
     @AppStorage("TorrentCore.Mac.Torrents.CategoryFilter.v1")
@@ -709,7 +710,7 @@ struct TorrentCoreMacTorrentsView: View {
                     .accessibilityLabel("Torrent action in progress")
             } else if let actionMessage {
                 Text(actionMessage)
-                    .font(.caption)
+                    .torrentCoreFont(.caption)
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
             }
@@ -750,7 +751,7 @@ struct TorrentCoreMacTorrentsView: View {
         KeyPathComparator<TorrentCoreTorrentListItem>
     > {
         TableColumn(
-            sortHeaderTitle(.name),
+            columnTitle(.name),
             value: \.name,
             comparator: .localizedStandard
         ) { item in
@@ -764,7 +765,7 @@ struct TorrentCoreMacTorrentsView: View {
         .customizationID(TorrentCoreMacTorrentColumn.name.id)
 
         TableColumn(
-            sortHeaderTitle(.state),
+            columnTitle(.state),
             value: \.state,
             comparator: .localizedStandard
         ) { item in
@@ -774,7 +775,7 @@ struct TorrentCoreMacTorrentsView: View {
         .defaultVisibility(.visible)
         .customizationID(TorrentCoreMacTorrentColumn.state.id)
 
-        TableColumn(sortHeaderTitle(.progress), value: \.progress) { item in
+        TableColumn(columnTitle(.progress), value: \.progress) { item in
             HStack(spacing: 6) {
                 ProgressView(value: item.progress, total: 100)
                 Text(TorrentCoreDisplayFormatter.percent(item.progress))
@@ -786,7 +787,7 @@ struct TorrentCoreMacTorrentsView: View {
         .defaultVisibility(.visible)
         .customizationID(TorrentCoreMacTorrentColumn.progress.id)
 
-        TableColumn(sortHeaderTitle(.download), value: \.downloadRate) { item in
+        TableColumn(columnTitle(.download), value: \.downloadRate) { item in
             Text(TorrentCoreDisplayFormatter.rate(item.downloadRate))
                 .monospacedDigit()
         }
@@ -794,7 +795,7 @@ struct TorrentCoreMacTorrentsView: View {
         .defaultVisibility(.visible)
         .customizationID(TorrentCoreMacTorrentColumn.download.id)
 
-        TableColumn(sortHeaderTitle(.peers), value: \.peers) { item in
+        TableColumn(columnTitle(.peers), value: \.peers) { item in
             Text(item.peers.formatted())
                 .monospacedDigit()
         }
@@ -803,7 +804,7 @@ struct TorrentCoreMacTorrentsView: View {
         .customizationID(TorrentCoreMacTorrentColumn.peers.id)
 
         TableColumn(
-            sortHeaderTitle(.category),
+            columnTitle(.category),
             value: \.category,
             comparator: .localizedStandard
         ) { item in
@@ -824,21 +825,21 @@ struct TorrentCoreMacTorrentsView: View {
     > {
         textColumn(.reason, field: .reason, value: \.reason, min: 130, ideal: 175)
 
-        TableColumn(sortHeaderTitle(.queue), value: \.queueSortValue) { item in
+        TableColumn(columnTitle(.queue), value: \.queueSortValue) { item in
             Text(item.queuePosition?.formatted() ?? "--").monospacedDigit()
         }
         .width(min: 58, ideal: 68)
         .defaultVisibility(.visible)
         .customizationID(TorrentCoreMacTorrentColumn.queue.id)
 
-        TableColumn(sortHeaderTitle(.priority), value: \.priorityQueueSortValue) { item in
+        TableColumn(columnTitle(.priority), value: \.priorityQueueSortValue) { item in
             Text(item.priorityQueuePosition?.formatted() ?? "--").monospacedDigit()
         }
         .width(min: 65, ideal: 78)
         .defaultVisibility(.visible)
         .customizationID(TorrentCoreMacTorrentColumn.priority.id)
 
-        TableColumn(sortHeaderTitle(.held), value: \.heldQueueSortValue) { item in
+        TableColumn(columnTitle(.held), value: \.heldQueueSortValue) { item in
             Text(item.heldQueuePosition?.formatted() ?? "--").monospacedDigit()
         }
         .width(min: 52, ideal: 64)
@@ -853,28 +854,28 @@ struct TorrentCoreMacTorrentsView: View {
             ideal: 285
         )
 
-        TableColumn(sortHeaderTitle(.upload), value: \.uploadRate) { item in
+        TableColumn(columnTitle(.upload), value: \.uploadRate) { item in
             Text(TorrentCoreDisplayFormatter.rate(item.uploadRate)).monospacedDigit()
         }
         .width(min: 85, ideal: 105)
         .defaultVisibility(.hidden)
         .customizationID(TorrentCoreMacTorrentColumn.upload.id)
 
-        TableColumn(sortHeaderTitle(.trackers), value: \.trackerCount) { item in
+        TableColumn(columnTitle(.trackers), value: \.trackerCount) { item in
             Text(item.trackerCount.formatted()).monospacedDigit()
         }
         .width(min: 62, ideal: 76)
         .defaultVisibility(.hidden)
         .customizationID(TorrentCoreMacTorrentColumn.trackers.id)
 
-        TableColumn(sortHeaderTitle(.downloaded), value: \.downloadedBytes) { item in
+        TableColumn(columnTitle(.downloaded), value: \.downloadedBytes) { item in
             Text(TorrentCoreDisplayFormatter.bytes(item.downloadedBytes)).monospacedDigit()
         }
         .width(min: 95, ideal: 120)
         .defaultVisibility(.hidden)
         .customizationID(TorrentCoreMacTorrentColumn.downloaded.id)
 
-        TableColumn(sortHeaderTitle(.total), value: \.totalSortValue) { item in
+        TableColumn(columnTitle(.total), value: \.totalSortValue) { item in
             Text(TorrentCoreDisplayFormatter.bytes(item.summary.totalBytes)).monospacedDigit()
         }
         .width(min: 90, ideal: 115)
@@ -922,13 +923,13 @@ struct TorrentCoreMacTorrentsView: View {
             min: 180,
             ideal: 300
         )
-        TableColumn(sortHeaderTitle(.queueHeld), value: \.queueHeldSortValue) { item in
+        TableColumn(columnTitle(.queueHeld), value: \.queueHeldSortValue) { item in
             Text(yesNo(item.summary.isQueueHeld))
         }
         .width(min: 85, ideal: 100)
         .defaultVisibility(.hidden)
         .customizationID(TorrentCoreMacTorrentColumn.queueHeld.id)
-        TableColumn(sortHeaderTitle(.downloadYielded), value: \.downloadYieldedSortValue) { item in
+        TableColumn(columnTitle(.downloadYielded), value: \.downloadYieldedSortValue) { item in
             Text(yesNo(item.summary.isDownloadYielded))
         }
         .width(min: 110, ideal: 125)
@@ -964,7 +965,7 @@ struct TorrentCoreMacTorrentsView: View {
             value: \.summary.completionCallbackInvokedAt
         )
         TableColumn(
-            sortHeaderTitle(.callbackError),
+            columnTitle(.callbackError),
             value: \.callbackErrorText,
             comparator: .localizedStandard
         ) { item in
@@ -993,7 +994,7 @@ struct TorrentCoreMacTorrentsView: View {
         KeyPathComparator<TorrentCoreTorrentListItem>
     > {
         TableColumn(
-            sortHeaderTitle(field),
+            columnTitle(field),
             value: value,
             comparator: .localizedStandard
         ) { item in
@@ -1017,7 +1018,7 @@ struct TorrentCoreMacTorrentsView: View {
         TorrentCoreTorrentListItem,
         KeyPathComparator<TorrentCoreTorrentListItem>
     > {
-        TableColumn(sortHeaderTitle(field), value: value) { item in
+        TableColumn(columnTitle(field), value: value) { item in
             Text(TorrentCoreDisplayFormatter.timestamp(item[keyPath: value]))
                 .monospacedDigit()
         }
@@ -1039,7 +1040,7 @@ struct TorrentCoreMacTorrentsView: View {
         TorrentCoreTorrentListItem,
         KeyPathComparator<TorrentCoreTorrentListItem>
     > {
-        TableColumn(sortHeaderTitle(field), value: sortValue) { item in
+        TableColumn(columnTitle(field), value: sortValue) { item in
             Text(TorrentCoreDisplayFormatter.timestamp(item[keyPath: value]))
                 .monospacedDigit()
         }
@@ -1297,6 +1298,11 @@ struct TorrentCoreMacTorrentsView: View {
             .disabled(filteredAndSortedItems.isEmpty)
         }
         .accessibilityIdentifier("torrents.export")
+    }
+
+    /// Column title that follows the Text Size setting.
+    private func columnTitle(_ field: TorrentCoreMacTorrentSortField) -> Text {
+        TorrentCoreMacText.columnTitle(sortHeaderTitle(field), scale: textScale)
     }
 
     private func sortHeaderTitle(_ field: TorrentCoreMacTorrentSortField) -> String {
@@ -1737,7 +1743,7 @@ private struct TorrentCoreMacTorrentInspector: View {
                         VStack(alignment: .leading, spacing: 6) {
                             HStack {
                                 Text(selectedItem.name)
-                                    .font(.title2.weight(.semibold))
+                                    .torrentCoreFont(.title2, weight: .semibold)
                                     .textSelection(.enabled)
                                 TorrentCoreMacHelpButton(
                                     content: TorrentCoreHelpCatalog.Torrents.selectedTorrent
@@ -1766,7 +1772,7 @@ private struct TorrentCoreMacTorrentInspector: View {
                         Text(TorrentCoreDisplayFormatter.percent(
                             selectedItem.summary.progressPercent
                         ))
-                        .font(.headline)
+                        .torrentCoreFont(.headline)
                         .monospacedDigit()
 
                         HStack {
@@ -1838,7 +1844,7 @@ private struct TorrentCoreMacTorrentInspector: View {
 
                         VStack(alignment: .leading, spacing: 8) {
                             Text("Recovery Actions")
-                                .font(.headline)
+                                .torrentCoreFont(.headline)
                             Button("Refresh Metadata", action: refreshMetadata)
                                 .disabled(
                                     !session.canRefreshMetadata(selectedItem.summary)
@@ -1866,7 +1872,7 @@ private struct TorrentCoreMacTorrentInspector: View {
 
                         VStack(alignment: .leading, spacing: 8) {
                             Text("Remove")
-                                .font(.headline)
+                                .torrentCoreFont(.headline)
                             Button("Remove from TorrentCore", role: .destructive) {
                                 requestRemoval(false)
                             }
@@ -2078,10 +2084,10 @@ struct TorrentCoreMacAddMagnetView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 18) {
             Text("Add Magnet")
-                .font(.title2.weight(.semibold))
+                .torrentCoreFont(.title2, weight: .semibold)
 
             TextEditor(text: $magnetURI)
-                .font(.body.monospaced())
+                .torrentCoreFont(.body, monospaced: true)
                 .frame(minHeight: 130)
                 .focused($isMagnetURIFieldFocused)
                 .overlay {

@@ -586,7 +586,7 @@ struct TorrentCoreMacContentView: View {
                 .foregroundStyle(connectionStateColor)
             Spacer(minLength: 0)
         }
-        .font(.caption)
+        .torrentCoreFont(.caption)
         .lineLimit(1)
         .textSelection(.enabled)
         .padding(.horizontal, 12)
@@ -770,7 +770,7 @@ private struct TorrentCoreMacEnvironmentBar: View {
                 .lineLimit(1)
             Spacer()
         }
-        .font(.callout)
+        .torrentCoreFont(.callout)
         .foregroundStyle(.white)
         .padding(.horizontal, 12)
         .frame(height: 34)

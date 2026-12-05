@@ -1163,3 +1163,15 @@ func historyPayloadRejectionMappingPreservesEvidenceAndRejectsIncompleteData() t
     """.utf8))
     #expect(throws: TorrentCoreClientError.self) { try TorrentCorePayloadRejection(invalid) }
 }
+
+@Test
+func textSizeStepsRunFromSmallerToLargest() {
+    #expect(TorrentCoreTextSize.allCases.map(\.title) == ["Smaller", "Standard", "Large", "Larger", "Largest"])
+    #expect(TorrentCoreTextSize.allCases.map(\.scale) == [0.9, 1, 1.15, 1.3, 1.5])
+    #expect(TorrentCoreTextSize.defaultValue == .standard)
+    #expect(TorrentCoreTextSize.standard.bigger == .large)
+    #expect(TorrentCoreTextSize.standard.smaller == .smaller)
+    #expect(TorrentCoreTextSize.largest.bigger == nil)
+    #expect(TorrentCoreTextSize.smaller.smaller == nil)
+    #expect(TorrentCoreTextSize(rawValue: "unknown") == nil)
+}

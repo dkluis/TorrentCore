@@ -232,6 +232,7 @@ private enum TorrentCoreMacTrackerColumn: String, CaseIterable, Identifiable {
 }
 
 struct TorrentCoreMacPeersSheet: View {
+    @Environment(\.torrentCoreTextScale) private var textScale
     @Environment(\.dismiss) private var dismiss
     @AppStorage("TorrentCore.Mac.Peers.PageSize.v1")
     private var storedPageSize = TorrentCoreMacTableSupport.defaultPageSize
@@ -319,7 +320,7 @@ struct TorrentCoreMacPeersSheet: View {
     private var header: some View {
         HStack {
             VStack(alignment: .leading) {
-                Text("Peers").font(.title2.weight(.semibold))
+                Text("Peers").torrentCoreFont(.title2, weight: .semibold)
                 Text(torrentName).foregroundStyle(.secondary)
             }
             Spacer()
@@ -343,7 +344,7 @@ struct TorrentCoreMacPeersSheet: View {
             sortOrder: tableSortOrder,
             columnCustomization: $columnCustomization
         ) {
-            TableColumn(sortHeaderTitle(.endpoint), value: \.endpoint, comparator: .localizedStandard) {
+            TableColumn(columnTitle(.endpoint), value: \.endpoint, comparator: .localizedStandard) {
                 Text($0.endpoint)
             }
             .width(min: 155, ideal: 210)
@@ -351,63 +352,63 @@ struct TorrentCoreMacPeersSheet: View {
             .disabledCustomizationBehavior(.visibility)
             .customizationID(TorrentCoreMacPeerColumn.endpoint.id)
 
-            TableColumn(sortHeaderTitle(.client), value: \.client, comparator: .localizedStandard) {
+            TableColumn(columnTitle(.client), value: \.client, comparator: .localizedStandard) {
                 Text($0.client)
             }
             .width(min: 145, ideal: 190)
             .defaultVisibility(.visible)
             .customizationID(TorrentCoreMacPeerColumn.client.id)
 
-            TableColumn(sortHeaderTitle(.direction), value: \.direction, comparator: .localizedStandard) {
+            TableColumn(columnTitle(.direction), value: \.direction, comparator: .localizedStandard) {
                 Text($0.direction)
             }
             .width(min: 105, ideal: 125)
             .defaultVisibility(.visible)
             .customizationID(TorrentCoreMacPeerColumn.direction.id)
 
-            TableColumn(sortHeaderTitle(.connected), value: \.connected) {
+            TableColumn(columnTitle(.connected), value: \.connected) {
                 Text($0.peer.isConnected ? "Yes" : "No")
             }
             .width(min: 90, ideal: 105)
             .defaultVisibility(.visible)
             .customizationID(TorrentCoreMacPeerColumn.connected.id)
 
-            TableColumn(sortHeaderTitle(.seeder), value: \.seeder) {
+            TableColumn(columnTitle(.seeder), value: \.seeder) {
                 Text($0.peer.isSeeder ? "Yes" : "No")
             }
             .width(min: 75, ideal: 90)
             .defaultVisibility(.visible)
             .customizationID(TorrentCoreMacPeerColumn.seeder.id)
 
-            TableColumn(sortHeaderTitle(.downloadRate), value: \.downloadRate) {
+            TableColumn(columnTitle(.downloadRate), value: \.downloadRate) {
                 Text(TorrentCoreDisplayFormatter.rate($0.downloadRate)).monospacedDigit()
             }
             .width(min: 95, ideal: 115)
             .defaultVisibility(.visible)
             .customizationID(TorrentCoreMacPeerColumn.downloadRate.id)
 
-            TableColumn(sortHeaderTitle(.uploadRate), value: \.uploadRate) {
+            TableColumn(columnTitle(.uploadRate), value: \.uploadRate) {
                 Text(TorrentCoreDisplayFormatter.rate($0.uploadRate)).monospacedDigit()
             }
             .width(min: 95, ideal: 115)
             .defaultVisibility(.visible)
             .customizationID(TorrentCoreMacPeerColumn.uploadRate.id)
 
-            TableColumn(sortHeaderTitle(.downloaded), value: \.downloaded) {
+            TableColumn(columnTitle(.downloaded), value: \.downloaded) {
                 Text(TorrentCoreDisplayFormatter.bytes($0.downloaded)).monospacedDigit()
             }
             .width(min: 105, ideal: 125)
             .defaultVisibility(.hidden)
             .customizationID(TorrentCoreMacPeerColumn.downloaded.id)
 
-            TableColumn(sortHeaderTitle(.uploaded), value: \.uploaded) {
+            TableColumn(columnTitle(.uploaded), value: \.uploaded) {
                 Text(TorrentCoreDisplayFormatter.bytes($0.uploaded)).monospacedDigit()
             }
             .width(min: 105, ideal: 125)
             .defaultVisibility(.hidden)
             .customizationID(TorrentCoreMacPeerColumn.uploaded.id)
 
-            TableColumn(sortHeaderTitle(.encryption), value: \.encryption, comparator: .localizedStandard) {
+            TableColumn(columnTitle(.encryption), value: \.encryption, comparator: .localizedStandard) {
                 Text($0.encryption)
             }
             .width(min: 115, ideal: 140)
@@ -518,6 +519,11 @@ struct TorrentCoreMacPeersSheet: View {
         .accessibilityIdentifier("peers.export")
     }
 
+    /// Column title that follows the Text Size setting.
+    private func columnTitle(_ field: TorrentCoreMacPeerSortField) -> Text {
+        TorrentCoreMacText.columnTitle(sortHeaderTitle(field), scale: textScale)
+    }
+
     private func sortHeaderTitle(_ field: TorrentCoreMacPeerSortField) -> String {
         guard let index = sortDescriptors.firstIndex(where: { $0.field == field }) else {
             return field.title
@@ -600,6 +606,7 @@ struct TorrentCoreMacPeersSheet: View {
 }
 
 struct TorrentCoreMacTrackersSheet: View {
+    @Environment(\.torrentCoreTextScale) private var textScale
     @Environment(\.dismiss) private var dismiss
     @AppStorage("TorrentCore.Mac.Trackers.PageSize.v1")
     private var storedPageSize = TorrentCoreMacTableSupport.defaultPageSize
@@ -687,7 +694,7 @@ struct TorrentCoreMacTrackersSheet: View {
     private var header: some View {
         HStack {
             VStack(alignment: .leading) {
-                Text("Trackers").font(.title2.weight(.semibold))
+                Text("Trackers").torrentCoreFont(.title2, weight: .semibold)
                 Text(torrentName).foregroundStyle(.secondary)
             }
             Spacer()
@@ -711,14 +718,14 @@ struct TorrentCoreMacTrackersSheet: View {
             sortOrder: tableSortOrder,
             columnCustomization: $columnCustomization
         ) {
-            TableColumn(sortHeaderTitle(.tier), value: \.tier) {
+            TableColumn(columnTitle(.tier), value: \.tier) {
                 Text($0.tier.formatted())
             }
             .width(min: 45, ideal: 55)
             .defaultVisibility(.visible)
             .customizationID(TorrentCoreMacTrackerColumn.tier.id)
 
-            TableColumn(sortHeaderTitle(.number), value: \.number) {
+            TableColumn(columnTitle(.number), value: \.number) {
                 Text("\($0.tier).\($0.number)")
             }
             .width(min: 65, ideal: 80)
@@ -726,49 +733,49 @@ struct TorrentCoreMacTrackersSheet: View {
             .disabledCustomizationBehavior(.visibility)
             .customizationID(TorrentCoreMacTrackerColumn.number.id)
 
-            TableColumn(sortHeaderTitle(.active), value: \.active) {
+            TableColumn(columnTitle(.active), value: \.active) {
                 Text($0.tracker.isActive ? "Yes" : "No")
             }
             .width(min: 70, ideal: 85)
             .defaultVisibility(.visible)
             .customizationID(TorrentCoreMacTrackerColumn.active.id)
 
-            TableColumn(sortHeaderTitle(.status), value: \.status, comparator: .localizedStandard) {
+            TableColumn(columnTitle(.status), value: \.status, comparator: .localizedStandard) {
                 Text($0.status)
             }
             .width(min: 130, ideal: 165)
             .defaultVisibility(.visible)
             .customizationID(TorrentCoreMacTrackerColumn.status.id)
 
-            TableColumn(sortHeaderTitle(.canAnnounce), value: \.canAnnounce) {
+            TableColumn(columnTitle(.canAnnounce), value: \.canAnnounce) {
                 Text(nullableBoolean($0.tracker.canAnnounce))
             }
             .width(min: 85, ideal: 105)
             .defaultVisibility(.visible)
             .customizationID(TorrentCoreMacTrackerColumn.canAnnounce.id)
 
-            TableColumn(sortHeaderTitle(.canScrape), value: \.canScrape) {
+            TableColumn(columnTitle(.canScrape), value: \.canScrape) {
                 Text($0.tracker.canScrape ? "Yes" : "No")
             }
             .width(min: 75, ideal: 90)
             .defaultVisibility(.visible)
             .customizationID(TorrentCoreMacTrackerColumn.canScrape.id)
 
-            TableColumn(sortHeaderTitle(.sinceAnnounce), value: \.sinceAnnounce) {
+            TableColumn(columnTitle(.sinceAnnounce), value: \.sinceAnnounce) {
                 Text(duration($0.tracker.timeSinceLastAnnounceSeconds)).monospacedDigit()
             }
             .width(min: 110, ideal: 135)
             .defaultVisibility(.hidden)
             .customizationID(TorrentCoreMacTrackerColumn.sinceAnnounce.id)
 
-            TableColumn(sortHeaderTitle(.announceSucceeded), value: \.announceSucceeded) {
+            TableColumn(columnTitle(.announceSucceeded), value: \.announceSucceeded) {
                 Text(nullableBoolean($0.tracker.lastAnnounceSucceeded))
             }
             .width(min: 100, ideal: 120)
             .defaultVisibility(.hidden)
             .customizationID(TorrentCoreMacTrackerColumn.announceSucceeded.id)
 
-            TableColumn(sortHeaderTitle(.sinceScrape), value: \.sinceScrape) {
+            TableColumn(columnTitle(.sinceScrape), value: \.sinceScrape) {
                 Text(duration($0.tracker.timeSinceLastScrapeSeconds)).monospacedDigit()
             }
             .width(min: 105, ideal: 130)
@@ -777,7 +784,7 @@ struct TorrentCoreMacTrackersSheet: View {
 
             Group {
                 TableColumn(
-                    sortHeaderTitle(.scrapeSucceeded),
+                    columnTitle(.scrapeSucceeded),
                     value: \TorrentCoreMacTrackerTableItem.scrapeSucceeded
                 ) {
                     Text(nullableBoolean($0.tracker.lastScrapeSucceeded))
@@ -787,7 +794,7 @@ struct TorrentCoreMacTrackersSheet: View {
                 .customizationID(TorrentCoreMacTrackerColumn.scrapeSucceeded.id)
 
                 TableColumn(
-                    sortHeaderTitle(.failure),
+                    columnTitle(.failure),
                     value: \TorrentCoreMacTrackerTableItem.failure,
                     comparator: .localizedStandard
                 ) {
@@ -798,7 +805,7 @@ struct TorrentCoreMacTrackersSheet: View {
                 .customizationID(TorrentCoreMacTrackerColumn.failure.id)
 
                 TableColumn(
-                    sortHeaderTitle(.warning),
+                    columnTitle(.warning),
                     value: \TorrentCoreMacTrackerTableItem.warning,
                     comparator: .localizedStandard
                 ) {
@@ -911,6 +918,11 @@ struct TorrentCoreMacTrackersSheet: View {
                 .disabled(tableItems.isEmpty)
         }
         .accessibilityIdentifier("trackers.export")
+    }
+
+    /// Column title that follows the Text Size setting.
+    private func columnTitle(_ field: TorrentCoreMacTrackerSortField) -> Text {
+        TorrentCoreMacText.columnTitle(sortHeaderTitle(field), scale: textScale)
     }
 
     private func sortHeaderTitle(_ field: TorrentCoreMacTrackerSortField) -> String {

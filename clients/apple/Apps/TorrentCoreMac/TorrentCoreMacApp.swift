@@ -7,6 +7,8 @@ struct TorrentCoreMacApp: App {
     @State private var session: TorrentCoreFeatureSession
     @AppStorage(TorrentCoreMacAppearance.storageKey)
     private var appearanceRawValue = TorrentCoreMacAppearance.system.rawValue
+    @AppStorage(TorrentCoreMacText.textSizeStorageKey)
+    private var textSizeRawValue = TorrentCoreTextSize.defaultValue.rawValue
     private let usesFixtures: Bool
     private let usesCompactWindowFixture: Bool
 
@@ -66,6 +68,7 @@ struct TorrentCoreMacApp: App {
     var body: some Scene {
         Window("TorrentCore", id: "main") {
             TorrentCoreMacContentView(session: session)
+                .torrentCoreTextSize(textSize)
                 .tint(TorrentCoreMacTheme.accent)
                 .preferredColorScheme(appearance.colorScheme)
         }
@@ -81,10 +84,12 @@ struct TorrentCoreMacApp: App {
             TorrentCoreMacNavigationCommands()
             TorrentCoreMacInspectorCommands()
             ToolbarCommands()
+            TorrentCoreMacTextSizeCommands()
         }
 
         Settings {
             TorrentCoreMacSettingsView(session: session)
+                .torrentCoreTextSize(textSize)
                 .tint(TorrentCoreMacTheme.accent)
                 .preferredColorScheme(appearance.colorScheme)
         }
@@ -92,6 +97,40 @@ struct TorrentCoreMacApp: App {
 
     private var appearance: TorrentCoreMacAppearance {
         TorrentCoreMacAppearance(rawValue: appearanceRawValue) ?? .system
+    }
+
+    private var textSize: TorrentCoreTextSize {
+        TorrentCoreMacText.textSize(rawValue: textSizeRawValue)
+    }
+}
+
+/// View menu text size commands (UI-001 slice 3, Native UI Baseline: Text Size). They save at once, like the Settings
+/// picker. Actual Size has no shortcut, as in TVMaze.
+private struct TorrentCoreMacTextSizeCommands: Commands {
+    @AppStorage(TorrentCoreMacText.textSizeStorageKey)
+    private var textSizeRawValue = TorrentCoreTextSize.defaultValue.rawValue
+
+    var body: some Commands {
+        CommandGroup(after: .toolbar) {
+            Divider()
+            Button("Make Text Bigger") { setTextSize(textSize.bigger) }
+                .keyboardShortcut("+", modifiers: .command)
+                .disabled(textSize.bigger == nil)
+            Button("Make Text Smaller") { setTextSize(textSize.smaller) }
+                .keyboardShortcut("-", modifiers: .command)
+                .disabled(textSize.smaller == nil)
+            Button("Actual Size") { setTextSize(.standard) }
+                .disabled(textSize == .standard)
+        }
+    }
+
+    private var textSize: TorrentCoreTextSize {
+        TorrentCoreMacText.textSize(rawValue: textSizeRawValue)
+    }
+
+    private func setTextSize(_ newSize: TorrentCoreTextSize?) {
+        guard let newSize, newSize != textSize else { return }
+        textSizeRawValue = newSize.rawValue
     }
 }
 

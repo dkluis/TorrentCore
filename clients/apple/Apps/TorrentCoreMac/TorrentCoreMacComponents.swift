@@ -45,6 +45,159 @@ extension View {
     }
 }
 
+/// Operator text size (UI-001 slice 3, Native UI Baseline: Text Size). Views name a text style through
+/// `torrentCoreFont`, never a fixed font or size, so every text follows the Text Size setting. At Standard each style is
+/// exactly the macOS style; at other sizes it is the macOS size of that style times the setting's factor. Every font
+/// is made here; `nativeViewsUseSharedTextStylesInsteadOfFixedFonts` enforces it.
+enum TorrentCoreMacText {
+    /// Per-Mac storage of the Text Size setting, beside the Appearance setting.
+    static let textSizeStorageKey = "TorrentCore.Mac.TextSize.v1"
+    /// macOS size of a table column header title, used for column titles.
+    static let columnTitlePointSize = 11.0
+    /// macOS size of the body style, used for text without a style of its own (table cells, sidebar rows).
+    static let bodyPointSize = 13.0
+
+    static func textSize(rawValue: String) -> TorrentCoreTextSize {
+        TorrentCoreTextSize(rawValue: rawValue) ?? .defaultValue
+    }
+
+    static func font(
+        _ style: Font.TextStyle,
+        scale: Double,
+        weight: Font.Weight? = nil,
+        monospaced: Bool = false
+    ) -> Font {
+        var font = scale == 1 ? standardFont(style) : scaledFont(style, scale: scale)
+        if let weight { font = font.weight(weight) }
+        if monospaced { font = font.monospaced() }
+        return font
+    }
+
+    /// A symbol drawn at a fixed macOS point size (help icons, large status icons), times the setting's factor.
+    static func font(pointSize: Double, scale: Double, weight: Font.Weight = .regular) -> Font {
+        .system(size: pointSize * scale, weight: weight)
+    }
+
+    /// A column title: unchanged at Standard, otherwise the header size times the setting's factor.
+    static func columnTitle(_ title: String, scale: Double) -> Text {
+        scale == 1 ? Text(title) : Text(title).font(.system(size: columnTitlePointSize * scale))
+    }
+
+    /// Font for text without a style of its own; `nil` at Standard leaves the macOS default in place.
+    static func rootFont(scale: Double) -> Font? {
+        scale == 1 ? nil : .system(size: bodyPointSize * scale)
+    }
+
+    /// Font used to measure column content. Column widths never change with the text size, so it stays at Standard.
+    static var columnMeasurementFont: NSFont {
+        NSFont.systemFont(ofSize: NSFont.systemFontSize)
+    }
+
+    /// Buttons, pickers, and fields follow the text size in the control sizes macOS offers.
+    static func controlSize(for textSize: TorrentCoreTextSize) -> ControlSize {
+        switch textSize {
+        case .smaller: .small
+        case .standard: .regular
+        case .large, .larger: .large
+        case .largest: .extraLarge
+        }
+    }
+
+    private static func standardFont(_ style: Font.TextStyle) -> Font {
+        switch style {
+        case .largeTitle: .largeTitle
+        case .title: .title
+        case .title2: .title2
+        case .title3: .title3
+        case .headline: .headline
+        case .subheadline: .subheadline
+        case .callout: .callout
+        case .footnote: .footnote
+        case .caption: .caption
+        case .caption2: .caption2
+        default: .body
+        }
+    }
+
+    private static func scaledFont(_ style: Font.TextStyle, scale: Double) -> Font {
+        let base = NSFont.preferredFont(forTextStyle: appKitStyle(style)).pointSize
+        return .system(size: base * scale, weight: style == .headline ? .bold : .regular)
+    }
+
+    private static func appKitStyle(_ style: Font.TextStyle) -> NSFont.TextStyle {
+        switch style {
+        case .largeTitle: .largeTitle
+        case .title: .title1
+        case .title2: .title2
+        case .title3: .title3
+        case .headline: .headline
+        case .subheadline: .subheadline
+        case .callout: .callout
+        case .footnote: .footnote
+        case .caption: .caption1
+        case .caption2: .caption2
+        default: .body
+        }
+    }
+}
+
+private struct TorrentCoreTextScaleKey: EnvironmentKey {
+    static let defaultValue = 1.0
+}
+
+extension EnvironmentValues {
+    /// Factor of the operator's Text Size setting, set once at each window root.
+    var torrentCoreTextScale: Double {
+        get { self[TorrentCoreTextScaleKey.self] }
+        set { self[TorrentCoreTextScaleKey.self] = newValue }
+    }
+}
+
+private struct TorrentCoreMacFontModifier: ViewModifier {
+    let style: Font.TextStyle
+    let weight: Font.Weight?
+    let monospaced: Bool
+    @Environment(\.torrentCoreTextScale) private var scale
+
+    func body(content: Content) -> some View {
+        content.font(TorrentCoreMacText.font(style, scale: scale, weight: weight, monospaced: monospaced))
+    }
+}
+
+private struct TorrentCoreMacPointSizeFontModifier: ViewModifier {
+    let pointSize: Double
+    let weight: Font.Weight
+    @Environment(\.torrentCoreTextScale) private var scale
+
+    func body(content: Content) -> some View {
+        content.font(TorrentCoreMacText.font(pointSize: pointSize, scale: scale, weight: weight))
+    }
+}
+
+extension View {
+    /// Applies a text style that follows the operator's Text Size setting.
+    func torrentCoreFont(
+        _ style: Font.TextStyle,
+        weight: Font.Weight? = nil,
+        monospaced: Bool = false
+    ) -> some View {
+        modifier(TorrentCoreMacFontModifier(style: style, weight: weight, monospaced: monospaced))
+    }
+
+    /// Applies a symbol size given in macOS points at Standard, following the Text Size setting.
+    func torrentCoreFont(pointSize: Double, weight: Font.Weight = .regular) -> some View {
+        modifier(TorrentCoreMacPointSizeFontModifier(pointSize: pointSize, weight: weight))
+    }
+
+    /// Applies the Text Size setting at a window root: the scale for `torrentCoreFont`, the font for text without a
+    /// style, and the control size.
+    func torrentCoreTextSize(_ textSize: TorrentCoreTextSize) -> some View {
+        environment(\.torrentCoreTextScale, textSize.scale)
+            .font(TorrentCoreMacText.rootFont(scale: textSize.scale))
+            .controlSize(TorrentCoreMacText.controlSize(for: textSize))
+    }
+}
+
 enum TorrentCoreMacErrorPresenter {
     static func message(_ error: any Error) -> String {
         if let localized = error as? LocalizedError,
@@ -78,7 +231,7 @@ struct TorrentCoreMacPhaseBanner: View {
                     Text("Showing last-known information")
                         .fontWeight(.semibold)
                     Text(message)
-                        .font(.caption)
+                        .torrentCoreFont(.caption)
                 }
             } icon: {
                 Image(systemName: "exclamationmark.triangle.fill")
@@ -101,15 +254,15 @@ struct TorrentCoreMacMetric: View {
         VStack(alignment: .leading, spacing: 5) {
             if let systemImage {
                 Label(title, systemImage: systemImage)
-                    .font(.caption)
+                    .torrentCoreFont(.caption)
                     .foregroundStyle(.secondary)
             } else {
                 Text(title)
-                    .font(.caption)
+                    .torrentCoreFont(.caption)
                     .foregroundStyle(.secondary)
             }
             Text(value)
-                .font(.title3.weight(.semibold))
+                .torrentCoreFont(.title3, weight: .semibold)
                 .textSelection(.enabled)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -130,10 +283,10 @@ struct TorrentCoreMacProcessingPausedOverlay: View {
 
             VStack(spacing: 12) {
                 Image(systemName: isRestarting ? "arrow.clockwise.circle.fill" : "pause.circle.fill")
-                    .font(.system(size: 38))
+                    .torrentCoreFont(pointSize: 38)
                     .foregroundStyle(isRestarting ? TorrentCoreMacTheme.inProgress : TorrentCoreMacTheme.warning)
                 Text(isRestarting ? "Restarting Torrent Processing" : "Torrent Processing Paused")
-                    .font(.title2.weight(.semibold))
+                    .torrentCoreFont(.title2, weight: .semibold)
                 Text(hostStatus.torrentProcessingMessage
                      ?? "VPN connection could not be confirmed. Torrent processing is paused.")
                     .multilineTextAlignment(.center)
@@ -141,7 +294,7 @@ struct TorrentCoreMacProcessingPausedOverlay: View {
                     .frame(maxWidth: 520)
                 if let reason = reasonText {
                     Text(reason)
-                        .font(.caption)
+                        .torrentCoreFont(.caption)
                         .foregroundStyle(.secondary)
                 }
                 Button {
