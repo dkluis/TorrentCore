@@ -826,21 +826,21 @@ struct TorrentCoreMacTorrentsView: View {
         textColumn(.reason, field: .reason, value: \.reason, min: 130, ideal: 175)
 
         TableColumn(columnTitle(.queue), value: \.queueSortValue) { item in
-            Text(item.queuePosition?.formatted() ?? "--").monospacedDigit()
+            Text(item.queuePosition?.formatted() ?? TorrentCoreDisplayFormatter.missing).monospacedDigit()
         }
         .width(min: 58, ideal: 68)
         .defaultVisibility(.visible)
         .customizationID(TorrentCoreMacTorrentColumn.queue.id)
 
         TableColumn(columnTitle(.priority), value: \.priorityQueueSortValue) { item in
-            Text(item.priorityQueuePosition?.formatted() ?? "--").monospacedDigit()
+            Text(item.priorityQueuePosition?.formatted() ?? TorrentCoreDisplayFormatter.missing).monospacedDigit()
         }
         .width(min: 65, ideal: 78)
         .defaultVisibility(.visible)
         .customizationID(TorrentCoreMacTorrentColumn.priority.id)
 
         TableColumn(columnTitle(.held), value: \.heldQueueSortValue) { item in
-            Text(item.heldQueuePosition?.formatted() ?? "--").monospacedDigit()
+            Text(item.heldQueuePosition?.formatted() ?? TorrentCoreDisplayFormatter.missing).monospacedDigit()
         }
         .width(min: 52, ideal: 64)
         .defaultVisibility(.visible)
@@ -1457,9 +1457,9 @@ struct TorrentCoreMacTorrentsView: View {
             String(value.trackerCount),
             String(value.downloadedBytes),
             value.totalBytes.map(String.init) ?? "",
-            TorrentCoreMacTableExport.isoTimestamp(value.addedAt),
-            TorrentCoreMacTableExport.isoTimestamp(value.lastActivityAt),
-            TorrentCoreMacTableExport.isoTimestamp(value.completedAt),
+            TorrentCoreMacTableExport.localTimestamp(value.addedAt),
+            TorrentCoreMacTableExport.localTimestamp(value.lastActivityAt),
+            TorrentCoreMacTableExport.localTimestamp(value.completedAt),
             value.errorMessage ?? "",
             value.waitReason?.rawValue ?? "",
             value.queuePosition.map(String.init) ?? "",
@@ -1467,11 +1467,11 @@ struct TorrentCoreMacTorrentsView: View {
             value.heldQueuePosition.map(String.init) ?? "",
             yesNo(value.isQueueHeld),
             yesNo(value.isDownloadYielded),
-            TorrentCoreMacTableExport.isoTimestamp(value.downloadNoProgressStartedAt),
-            TorrentCoreMacTableExport.isoTimestamp(value.downloadLastYieldedAt),
+            TorrentCoreMacTableExport.localTimestamp(value.downloadNoProgressStartedAt),
+            TorrentCoreMacTableExport.localTimestamp(value.downloadLastYieldedAt),
             value.completionCallbackState ?? "",
-            TorrentCoreMacTableExport.isoTimestamp(value.completionCallbackPendingSince),
-            TorrentCoreMacTableExport.isoTimestamp(value.completionCallbackInvokedAt),
+            TorrentCoreMacTableExport.localTimestamp(value.completionCallbackPendingSince),
+            TorrentCoreMacTableExport.localTimestamp(value.completionCallbackInvokedAt),
             value.completionCallbackLastError ?? "",
             yesNo(value.canPause),
             yesNo(value.canResume),
@@ -1949,17 +1949,17 @@ private struct TorrentCoreMacTorrentInspector: View {
             TorrentCoreMacDetailRow(
                 label: "Queue #",
                 value: (detail?.queuePosition ?? fallback.summary.queuePosition)?.formatted()
-                    ?? "--"
+                    ?? TorrentCoreDisplayFormatter.missing
             )
             TorrentCoreMacDetailRow(
                 label: "Priority #",
                 value: (detail?.priorityQueuePosition
-                    ?? fallback.summary.priorityQueuePosition)?.formatted() ?? "--"
+                    ?? fallback.summary.priorityQueuePosition)?.formatted() ?? TorrentCoreDisplayFormatter.missing
             )
             TorrentCoreMacDetailRow(
                 label: "Held #",
                 value: (detail?.heldQueuePosition
-                    ?? fallback.summary.heldQueuePosition)?.formatted() ?? "--"
+                    ?? fallback.summary.heldQueuePosition)?.formatted() ?? TorrentCoreDisplayFormatter.missing
             )
             TorrentCoreMacDetailRow(
                 label: "Added",
@@ -2033,7 +2033,7 @@ private struct TorrentCoreMacTorrentInspector: View {
             )
             TorrentCoreMacDetailRow(
                 label: "Info Hash",
-                value: detail?.infoHash ?? "--"
+                value: detail?.infoHash ?? TorrentCoreDisplayFormatter.missing
             )
             TorrentCoreMacCopyableDetailRow(
                 label: "Torrent ID",

@@ -8,10 +8,10 @@ private struct TorrentCoreMacLogTableItem: Identifiable {
 
     var id: Int64 { log.logEntryID }
     var occurredAt: Date { log.occurredAt }
-    var level: String { log.level ?? "--" }
-    var category: String { log.category ?? "--" }
-    var eventType: String { log.eventType ?? "--" }
-    var message: String { log.message ?? "--" }
+    var level: String { log.level ?? TorrentCoreDisplayFormatter.missing }
+    var category: String { TorrentCoreDisplayFormatter.codeWords(log.category) }
+    var eventType: String { log.eventType ?? TorrentCoreDisplayFormatter.missing }
+    var message: String { log.message ?? TorrentCoreDisplayFormatter.missing }
     var logEntryID: Int64 { log.logEntryID }
     var torrentID: String { log.torrentID?.uuidString ?? "" }
     var serviceInstanceID: String { log.serviceInstanceID?.uuidString ?? "" }
@@ -366,7 +366,7 @@ struct TorrentCoreMacLogsView: View {
                     Picker("Category", selection: $categoryFilter) {
                         Text("All Categories").tag("")
                         ForEach(logCategoryOptions, id: \.self) {
-                            Text($0).tag($0)
+                            Text(TorrentCoreDisplayFormatter.codeWords($0)).tag($0)
                         }
                     }
                     .labelsHidden()
@@ -714,8 +714,8 @@ struct TorrentCoreMacLogsView: View {
                         label: "Occurred",
                         value: TorrentCoreDisplayFormatter.timestamp(log.occurredAt)
                     )
-                    TorrentCoreMacDetailRow(label: "Level", value: log.level ?? "--")
-                    TorrentCoreMacDetailRow(label: "Category", value: log.category ?? "--")
+                    TorrentCoreMacDetailRow(label: "Level", value: log.level ?? TorrentCoreDisplayFormatter.missing)
+                    TorrentCoreMacDetailRow(label: "Category", value: TorrentCoreDisplayFormatter.codeWords(log.category))
                     TorrentCoreMacCopyableDetailRow(
                         label: "Torrent ID",
                         value: log.torrentID?.uuidString,
@@ -726,7 +726,7 @@ struct TorrentCoreMacLogsView: View {
                         value: log.serviceInstanceID?.uuidString,
                         accessibilityIdentifier: "logs.copyServiceInstanceID"
                     )
-                    TorrentCoreMacDetailRow(label: "Trace ID", value: log.traceID ?? "--")
+                    TorrentCoreMacDetailRow(label: "Trace ID", value: log.traceID ?? TorrentCoreDisplayFormatter.missing)
                     if let torrentID = log.torrentID {
                         Divider()
                         HStack {
@@ -1028,7 +1028,7 @@ struct TorrentCoreMacLogsView: View {
             value.level ?? "",
             String(value.logEntryID),
             value.message ?? "",
-            TorrentCoreMacTableExport.isoTimestamp(value.occurredAt),
+            TorrentCoreMacTableExport.localTimestamp(value.occurredAt),
             value.serviceInstanceID?.uuidString ?? "",
             value.torrentID?.uuidString ?? "",
             value.traceID ?? "",

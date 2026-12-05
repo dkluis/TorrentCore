@@ -164,16 +164,16 @@ func operatorPresentationMatchesWebUITerms() {
             == "Callback Timed Out"
     )
     #expect(TorrentCoreCompletionCallbackPresentation.state("FutureState") == "FutureState")
-    #expect(TorrentCoreCompletionCallbackPresentation.state("Unknown") == "--")
-    #expect(TorrentCoreCompletionCallbackPresentation.state(nil) == "--")
-    #expect(TorrentCoreDisplayFormatter.operatorValue("Unknown") == "--")
-    #expect(TorrentCoreDisplayFormatter.operatorValue(" ") == "--")
-    #expect(TorrentCoreDisplayFormatter.operatorValue(nil) == "--")
+    #expect(TorrentCoreCompletionCallbackPresentation.state("Unknown") == "—")
+    #expect(TorrentCoreCompletionCallbackPresentation.state(nil) == "—")
+    #expect(TorrentCoreDisplayFormatter.operatorValue("Unknown") == "—")
+    #expect(TorrentCoreDisplayFormatter.operatorValue(" ") == "—")
+    #expect(TorrentCoreDisplayFormatter.operatorValue(nil) == "—")
     #expect(TorrentCoreDisplayFormatter.operatorValue("Success") == "Success")
 }
 
 @Test
-func timestampPresentationMatchesWebUIFormat() throws {
+func timestampPresentationIsLocalTwentyFourHourWithSeconds() throws {
     var components = DateComponents()
     components.calendar = Calendar.current
     components.year = 2026
@@ -181,10 +181,59 @@ func timestampPresentationMatchesWebUIFormat() throws {
     components.day = 27
     components.hour = 4
     components.minute = 29
+    components.second = 5
 
     let date = try #require(components.date)
-    #expect(TorrentCoreDisplayFormatter.timestamp(date) == "7/27/2026 4:29 AM")
-    #expect(TorrentCoreDisplayFormatter.timestamp(nil) == "--")
+    #expect(TorrentCoreDisplayFormatter.timestamp(date) == "2026-07-27 04:29:05")
+    #expect(TorrentCoreDisplayFormatter.timestampText(date) == "2026-07-27 04:29:05")
+    components.hour = 0
+    #expect(TorrentCoreDisplayFormatter.timestamp(try #require(components.date)) == "2026-07-27 00:29:05")
+    components.hour = 16
+    #expect(TorrentCoreDisplayFormatter.timestamp(try #require(components.date)) == "2026-07-27 16:29:05")
+    #expect(TorrentCoreDisplayFormatter.timestamp(nil) == "—")
+}
+
+@Test
+func sizesAndRatesUseKilobytesAndDashBelowHalfAKilobyte() {
+    #expect(TorrentCoreDisplayFormatter.bytes(nil) == "—")
+    #expect(TorrentCoreDisplayFormatter.bytes(0) == "—")
+    #expect(TorrentCoreDisplayFormatter.bytes(28) == "—")
+    #expect(TorrentCoreDisplayFormatter.bytes(499) == "—")
+    #expect(TorrentCoreDisplayFormatter.bytes(-1) == "—")
+    #expect(TorrentCoreDisplayFormatter.bytes(500) == "1 KB")
+    #expect(TorrentCoreDisplayFormatter.bytes(28_400) == "28 KB")
+    #expect(TorrentCoreDisplayFormatter.bytes(1_234_567) == "1.2 MB")
+    #expect(TorrentCoreDisplayFormatter.bytes(5_000_000_000) == "5 GB")
+    #expect(TorrentCoreDisplayFormatter.rate(0) == "—")
+    #expect(TorrentCoreDisplayFormatter.rate(28) == "—")
+    #expect(TorrentCoreDisplayFormatter.rate(28_400) == "28 KB/s")
+    #expect(TorrentCoreDisplayFormatter.rate(1_234_567) == "1.2 MB/s")
+}
+
+@Test
+func durationsShowHoursMinutesSecondsCountingPastADay() {
+    #expect(TorrentCoreDisplayFormatter.duration(seconds: 0) == "00:00:00")
+    #expect(TorrentCoreDisplayFormatter.duration(seconds: 3_900) == "01:05:00")
+    #expect(TorrentCoreDisplayFormatter.duration(seconds: 93_912) == "26:05:12")
+    #expect(TorrentCoreDisplayFormatter.duration(seconds: -1) == "—")
+}
+
+@Test
+func storedCodesShowAsWords() {
+    #expect(TorrentCoreDisplayFormatter.codeWords("automatic_cleanup") == "Automatic Cleanup")
+    #expect(TorrentCoreDisplayFormatter.codeWords("manual_remove") == "Manual Remove")
+    #expect(TorrentCoreDisplayFormatter.codeWords("manual_remove_delete_data") == "Manual Remove Delete Data")
+    #expect(TorrentCoreDisplayFormatter.codeWords("executable_payload_rejected") == "Executable Payload Rejected")
+    #expect(TorrentCoreDisplayFormatter.codeWords("media_payload_rejected") == "Media Payload Rejected")
+    #expect(TorrentCoreDisplayFormatter.codeWords("ManualRemovalWithData") == "Manual Removal With Data")
+    #expect(TorrentCoreDisplayFormatter.codeWords("ResolvingMetadata") == "Resolving Metadata")
+    #expect(TorrentCoreDisplayFormatter.codeWords("Abandoned") == "Abandoned")
+    #expect(TorrentCoreDisplayFormatter.codeWords("runtime") == "Runtime")
+    #expect(TorrentCoreDisplayFormatter.codeWords("vpn") == "VPN")
+    #expect(TorrentCoreDisplayFormatter.codeWords("VPNCheck") == "VPN Check")
+    #expect(TorrentCoreDisplayFormatter.codeWords("Unknown") == "—")
+    #expect(TorrentCoreDisplayFormatter.codeWords(" ") == "—")
+    #expect(TorrentCoreDisplayFormatter.codeWords(nil) == "—")
 }
 
 @Test

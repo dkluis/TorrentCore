@@ -6,16 +6,16 @@ private struct TorrentCoreMacPeerTableItem: Identifiable {
     let peer: TorrentCorePeer
 
     var id: String { peer.id }
-    var endpoint: String { peer.endpoint ?? "--" }
-    var client: String { peer.client ?? "--" }
-    var direction: String { peer.direction ?? "--" }
+    var endpoint: String { peer.endpoint ?? TorrentCoreDisplayFormatter.missing }
+    var client: String { peer.client ?? TorrentCoreDisplayFormatter.missing }
+    var direction: String { peer.direction ?? TorrentCoreDisplayFormatter.missing }
     var connected: Int { peer.isConnected ? 1 : 0 }
     var seeder: Int { peer.isSeeder ? 1 : 0 }
     var downloadRate: Int64 { peer.downloadRateBytesPerSecond }
     var uploadRate: Int64 { peer.uploadRateBytesPerSecond }
     var downloaded: Int64 { peer.downloadedBytes }
     var uploaded: Int64 { peer.uploadedBytes }
-    var encryption: String { peer.encryption ?? "--" }
+    var encryption: String { peer.encryption ?? TorrentCoreDisplayFormatter.missing }
 }
 
 enum TorrentCoreMacPeerSortField: String, CaseIterable, Codable, Identifiable {
@@ -111,7 +111,7 @@ private struct TorrentCoreMacTrackerTableItem: Identifiable {
     var tier: Int { tracker.tierNumber }
     var number: Int { tracker.trackerNumber }
     var active: Int { tracker.isActive ? 1 : 0 }
-    var status: String { tracker.status ?? "--" }
+    var status: String { tracker.status ?? TorrentCoreDisplayFormatter.missing }
     var canAnnounce: Int { Self.optionalBooleanSortValue(tracker.canAnnounce) }
     var canScrape: Int { tracker.canScrape ? 1 : 0 }
     var sinceAnnounce: Int64 { tracker.timeSinceLastAnnounceSeconds ?? .max }
@@ -122,8 +122,8 @@ private struct TorrentCoreMacTrackerTableItem: Identifiable {
     var scrapeSucceeded: Int {
         Self.optionalBooleanSortValue(tracker.lastScrapeSucceeded)
     }
-    var failure: String { tracker.failureMessage ?? "--" }
-    var warning: String { tracker.warningMessage ?? "--" }
+    var failure: String { tracker.failureMessage ?? TorrentCoreDisplayFormatter.missing }
+    var warning: String { tracker.warningMessage ?? TorrentCoreDisplayFormatter.missing }
 
     private static func optionalBooleanSortValue(_ value: Bool?) -> Int {
         switch value {
@@ -975,18 +975,14 @@ struct TorrentCoreMacTrackersSheet: View {
 
     private func duration(_ seconds: Int64?) -> String {
         guard let seconds else { return "Never" }
-        return Duration.seconds(seconds).formatted(.units(
-            allowed: [.hours, .minutes, .seconds],
-            width: .abbreviated,
-            maximumUnitCount: 2
-        ))
+        return TorrentCoreDisplayFormatter.duration(seconds: seconds)
     }
 
     private func nullableBoolean(_ value: Bool?) -> String {
         switch value {
         case true: "Yes"
         case false: "No"
-        case nil: "N/A"
+        case nil: TorrentCoreDisplayFormatter.missing
         }
     }
 

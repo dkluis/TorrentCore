@@ -129,17 +129,26 @@ func orderedTableSortStorageRoundTripsWithoutLosingPriority() throws {
 }
 
 @Test
-func tableExportEscapesQuotedDelimiterRowsAndUsesUtcTimestamps() {
+func tableExportEscapesQuotedDelimiterRowsAndUsesLocalTimestamps() throws {
     let content = TorrentCoreMacTableExport.delimitedContent(
         headers: ["Name", "Detail"],
         rows: [["Example ## Torrent", "line one\n\"line two\""]]
     )
-    let date = Date(timeIntervalSince1970: 0)
+    var components = DateComponents()
+    components.calendar = Calendar.current
+    components.year = 2026
+    components.month = 12
+    components.day = 5
+    components.hour = 15
+    components.minute = 4
+    components.second = 9
+    let date = try #require(components.date)
 
     #expect(content == "Name##Detail\n\"Example ## Torrent\"##\"line one \"\"line two\"\"\"\n")
-    #expect(TorrentCoreMacTableExport.isoTimestamp(date) == "1970-01-01T00:00:00.000Z")
-    #expect(TorrentCoreMacTableExport.isoTimestamp(nil).isEmpty)
+    #expect(TorrentCoreMacTableExport.localTimestamp(date) == "2026-12-05 15:04:09")
+    #expect(TorrentCoreMacTableExport.localTimestamp(nil).isEmpty)
     #expect(TorrentCoreMacTableExport.sanitizedFileName(" Torrents / selected: now.csv ") == "Torrents-selected-now.csv")
+    #expect(TorrentCoreMacTableExport.sanitizedFileName("a - - b---c.csv") == "a-b-c.csv")
 }
 
 @Test
@@ -209,7 +218,7 @@ func historyExportKeepsEverySummaryFieldInStableOrder() throws {
     #expect(TorrentCoreMacHistoryView.exportHeaders[1] == "Completion Callback Final Result")
     #expect(row[1] == summary.completionCallbackFinalResult)
     #expect(TorrentCoreMacHistoryView.exportHeaders[8] == "Last Updated At")
-    #expect(row[8] == TorrentCoreMacTableExport.isoTimestamp(summary.lastUpdatedAt))
+    #expect(row[8] == TorrentCoreMacTableExport.localTimestamp(summary.lastUpdatedAt))
     #expect(TorrentCoreMacHistoryView.exportHeaders[22] == "Name")
     #expect(row[22] == summary.name)
     #expect(TorrentCoreMacHistoryView.exportHeaders[30] == "Torrent ID")
@@ -234,7 +243,7 @@ func logExportKeepsEveryEntryFieldInStableOrder() throws {
     #expect(TorrentCoreMacLogsView.exportHeaders[4] == "Log Entry ID")
     #expect(row[4] == String(log.logEntryID))
     #expect(TorrentCoreMacLogsView.exportHeaders[6] == "Occurred At")
-    #expect(row[6] == TorrentCoreMacTableExport.isoTimestamp(log.occurredAt))
+    #expect(row[6] == TorrentCoreMacTableExport.localTimestamp(log.occurredAt))
     #expect(TorrentCoreMacLogsView.exportHeaders.last == "Trace ID")
     #expect(row.last == log.traceID)
 }
@@ -353,4 +362,35 @@ func nativeViewsUseSharedTextStylesInsteadOfFixedFonts() throws {
         }
     }
     #expect(violations.isEmpty, "Use torrentCoreFont: \(violations.joined(separator: "; "))")
+}
+
+@Test
+func nativeViewsUseSharedValueFormattersInsteadOfOwnPlaceholdersAndUnits() throws {
+    // UI-001 slice 4: missing values, sizes, rates, and export dates come from TorrentCoreDisplayFormatter, so every
+    // view shows `—`, KB units, and local `yyyy-MM-dd HH:mm:ss` the same way.
+    let appFolder = URL(fileURLWithPath: #filePath)
+        .deletingLastPathComponent()
+        .deletingLastPathComponent()
+        .deletingLastPathComponent()
+        .appendingPathComponent("Apps/TorrentCoreMac", isDirectory: true)
+    let files = try FileManager.default.contentsOfDirectory(at: appFolder, includingPropertiesForKeys: nil)
+        .filter { $0.pathExtension == "swift" }
+    #expect(files.count > 10)
+    let ownFormatting = try NSRegularExpression(
+        pattern: #""--"|"N/A"|\bByteCountFormatter\b|\.byteCount\(|\bISO8601DateFormatter\b|amPM:"#
+    )
+    var violations: [String] = []
+    for file in files {
+        let text = try String(contentsOf: file, encoding: .utf8)
+        for line in text.components(separatedBy: "\n") {
+            let range = NSRange(line.startIndex..., in: line)
+            if ownFormatting.firstMatch(in: line, range: range) != nil {
+                violations.append("\(file.lastPathComponent): \(line.trimmingCharacters(in: .whitespaces))")
+            }
+        }
+    }
+    #expect(
+        violations.isEmpty,
+        "Use TorrentCoreDisplayFormatter: \(violations.joined(separator: "; "))"
+    )
 }

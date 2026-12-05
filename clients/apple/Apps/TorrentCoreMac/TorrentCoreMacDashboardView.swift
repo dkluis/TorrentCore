@@ -50,17 +50,17 @@ struct TorrentCoreMacDashboardView: View {
                     )
                     TorrentCoreMacDetailRow(
                         label: "Version",
-                        value: status.serviceVersion ?? "--"
+                        value: status.serviceVersion ?? TorrentCoreDisplayFormatter.missing
                     )
                 }
                 GridRow {
                     TorrentCoreMacDetailRow(
                         label: "Engine",
-                        value: status.engineRuntime ?? "--"
+                        value: status.engineRuntime ?? TorrentCoreDisplayFormatter.missing
                     )
                     TorrentCoreMacDetailRow(
                         label: "Environment",
-                        value: status.environmentName ?? "--"
+                        value: status.environmentName ?? TorrentCoreDisplayFormatter.missing
                     )
                 }
                 GridRow {
@@ -70,7 +70,7 @@ struct TorrentCoreMacDashboardView: View {
                     )
                     TorrentCoreMacDetailRow(
                         label: "Instance",
-                        value: status.serviceInstanceID?.uuidString ?? "--"
+                        value: status.serviceInstanceID?.uuidString ?? TorrentCoreDisplayFormatter.missing
                     )
                 }
                 GridRow {
@@ -90,7 +90,7 @@ struct TorrentCoreMacDashboardView: View {
 
     private func shortBuild(_ build: String?) -> String {
         guard let build, !build.isEmpty else {
-            return "--"
+            return TorrentCoreDisplayFormatter.missing
         }
         return String(build.prefix(12))
     }
@@ -122,7 +122,7 @@ struct TorrentCoreMacDashboardView: View {
                     GridRow {
                         TorrentCoreMacDetailRow(
                             label: "Current Public IPv4",
-                            value: status.vpnObservedPublicIPv4 ?? "--"
+                            value: status.vpnObservedPublicIPv4 ?? TorrentCoreDisplayFormatter.missing
                         )
                         TorrentCoreMacDetailRow(
                             label: "Last Check",
@@ -217,35 +217,35 @@ struct TorrentCoreMacDashboardView: View {
 
     private func displayIdentifier(_ value: String?) -> String {
         guard let value, !value.isEmpty else {
-            return "--"
+            return TorrentCoreDisplayFormatter.missing
         }
         return TorrentCoreDisplayFormatter.splitIdentifier(value)
     }
 
     private func intervalDescription(_ seconds: Int?) -> String {
         guard let seconds else {
-            return "--"
+            return TorrentCoreDisplayFormatter.missing
         }
         return "\(seconds.formatted()) seconds"
     }
 
     private func attemptDescription(used: Int?, maximum: Int?) -> String {
         guard let used, let maximum else {
-            return "--"
+            return TorrentCoreDisplayFormatter.missing
         }
         return "\(used) of \(maximum)"
     }
 
     private func validationDescription(_ enabled: Bool?) -> String {
         guard let enabled else {
-            return "--"
+            return TorrentCoreDisplayFormatter.missing
         }
         return enabled ? "Enabled" : "Disabled"
     }
 
     private func processingDescription(_ available: Bool?) -> String {
         guard let available else {
-            return "--"
+            return TorrentCoreDisplayFormatter.missing
         }
         return available ? "Active" : "Paused"
     }

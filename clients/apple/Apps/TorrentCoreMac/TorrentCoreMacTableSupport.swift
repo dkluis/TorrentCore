@@ -1,6 +1,7 @@
 import AppKit
 import Foundation
 import SwiftUI
+import TorrentCoreFeatures
 
 enum TorrentCoreMacTableSupport {
     static let pageSizes = [25, 50, 100, 250]
@@ -320,12 +321,10 @@ enum TorrentCoreMacTableExport {
         formatter(dateFormat: "yyyyMMdd-HHmmss").string(from: date)
     }
 
-    static func isoTimestamp(_ date: Date?) -> String {
+    /// Local `yyyy-MM-dd HH:mm:ss`, as the screens show it (UI-001 slice 4); empty when there is no date.
+    static func localTimestamp(_ date: Date?) -> String {
         guard let date else { return "" }
-        let formatter = ISO8601DateFormatter()
-        formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-        formatter.timeZone = TimeZone(secondsFromGMT: 0)
-        return formatter.string(from: date)
+        return TorrentCoreDisplayFormatter.timestampText(date)
     }
 
     static func sanitizedFileName(_ value: String) -> String {
@@ -334,9 +333,11 @@ enum TorrentCoreMacTableExport {
                 ? "-"
                 : character
         })
-        while sanitized.contains("--") {
-            sanitized = sanitized.replacingOccurrences(of: "--", with: "-")
-        }
+        sanitized = sanitized.replacingOccurrences(
+            of: "-{2,}",
+            with: "-",
+            options: .regularExpression
+        )
         sanitized = sanitized.trimmingCharacters(in: CharacterSet(charactersIn: "-"))
         return sanitized.isEmpty ? "table-export.csv" : sanitized
     }

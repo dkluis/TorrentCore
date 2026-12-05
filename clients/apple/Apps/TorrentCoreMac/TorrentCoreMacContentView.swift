@@ -245,16 +245,17 @@ struct TorrentCoreMacContentView: View {
                 refreshMenu
             }
 
-            if destination == .torrents {
-                ToolbarItem(id: "pauseTorrent", placement: .secondaryAction) {
-                    pauseTorrentButton
-                }
-
-                ToolbarItem(id: "resumeTorrent", placement: .secondaryAction) {
-                    resumeTorrentButton
-                }
-
+            // Pause and Resume stay in the toolbar and are hidden outside Torrents: inserting and removing items in a
+            // customisable toolbar makes AppKit warn that the saved configuration may go out of sync (UI-001 slice 4).
+            ToolbarItem(id: "pauseTorrent", placement: .secondaryAction) {
+                pauseTorrentButton
             }
+            .hidden(destination != .torrents)
+
+            ToolbarItem(id: "resumeTorrent", placement: .secondaryAction) {
+                resumeTorrentButton
+            }
+            .hidden(destination != .torrents)
 
             ToolbarItem(id: "torrentInspector", placement: .primaryAction) {
                 inspectorButton

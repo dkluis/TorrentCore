@@ -535,14 +535,14 @@ struct TorrentCoreMacServiceSettingsView: View {
                         content: TorrentCoreHelpCatalog.Settings.engineMaximumHalfOpenConnections
                     )
                     integerField(
-                        "Maximum download bytes/second (0 = unlimited)",
-                        value: draft.engineMaximumDownloadRateBytesPerSecond,
+                        "Maximum download KB/second (0 = unlimited)",
+                        value: kilobytesPerSecond(draft.engineMaximumDownloadRateBytesPerSecond),
                         content: TorrentCoreHelpCatalog.Settings
                             .engineMaximumDownloadRateBytesPerSecond
                     )
                     integerField(
-                        "Maximum upload bytes/second (0 = unlimited)",
-                        value: draft.engineMaximumUploadRateBytesPerSecond,
+                        "Maximum upload KB/second (0 = unlimited)",
+                        value: kilobytesPerSecond(draft.engineMaximumUploadRateBytesPerSecond),
                         content: TorrentCoreHelpCatalog.Settings
                             .engineMaximumUploadRateBytesPerSecond
                     )
@@ -1290,6 +1290,21 @@ struct TorrentCoreMacServiceSettingsView: View {
         } label: {
             TorrentCoreMacHelpLabel(label, content: content)
         }
+    }
+
+    /// Engine rate limits are entered in KB/s (1 KB = 1,000 bytes, as the rest of the app shows sizes) and saved to the
+    /// Service in bytes per second (UI-001 slice 4). A stored limit that is not whole KB shows rounded and is written
+    /// only when the operator changes the field.
+    private func kilobytesPerSecond(_ bytesPerSecond: Binding<Int>) -> Binding<Int> {
+        Binding(
+            get: {
+                Int((Double(bytesPerSecond.wrappedValue) / 1_000).rounded())
+            },
+            set: { kilobytes in
+                let (bytes, overflow) = kilobytes.multipliedReportingOverflow(by: 1_000)
+                bytesPerSecond.wrappedValue = overflow ? (kilobytes < 0 ? Int.min : Int.max) : bytes
+            }
+        )
     }
 
     private func integerField(

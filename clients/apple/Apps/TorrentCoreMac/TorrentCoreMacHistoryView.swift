@@ -40,7 +40,7 @@ private struct TorrentCoreMacHistoryTableItem: Identifiable {
     var name: String { summary.name ?? "Unnamed Torrent" }
     var category: String { TorrentCoreDisplayFormatter.category(summary.categoryKey) }
     var state: String { TorrentCoreDisplayFormatter.operatorValue(summary.latestTorrentState) }
-    var outcome: String { summary.outcome.rawValue }
+    var outcome: String { TorrentCoreDisplayFormatter.codeWords(summary.outcome.rawValue) }
     var progress: Double { summary.latestProgressPercent }
     var downloaded: Int64 { summary.latestDownloadedBytes }
     var total: Int64 { summary.latestTotalBytes ?? -1 }
@@ -49,7 +49,7 @@ private struct TorrentCoreMacHistoryTableItem: Identifiable {
     }
     var removed: Date { summary.removedAt ?? .distantPast }
     var removalReason: String {
-        TorrentCoreDisplayFormatter.operatorValue(summary.removalReason)
+        TorrentCoreDisplayFormatter.codeWords(summary.removalReason)
     }
     var callbackFinalResult: String { summary.completionCallbackFinalResult ?? "" }
     var dataDeleted: Int { summary.dataDeleted ? 1 : 0 }
@@ -64,9 +64,15 @@ private struct TorrentCoreMacHistoryTableItem: Identifiable {
     var trackerCount: Int { summary.latestTrackerCount }
     var uploadRate: Int64 { summary.latestUploadRateBytesPerSecond }
     var uploaded: Int64 { summary.latestUploadedBytes }
-    var waitReason: String { summary.latestWaitReason ?? "" }
+    var waitReason: String {
+        summary.latestWaitReason.map {
+            TorrentCoreDisplayFormatter.waitReason(TorrentCoreWaitReason(rawValue: $0))
+        } ?? ""
+    }
     var metadataResolved: Date { summary.metadataResolvedAt ?? .distantPast }
-    var removalKind: String { summary.removalKind?.rawValue ?? "" }
+    var removalKind: String {
+        summary.removalKind.map { TorrentCoreDisplayFormatter.codeWords($0.rawValue) } ?? ""
+    }
     var removedByCleanup: Int { summary.removedByCleanupPolicy ? 1 : 0 }
     var seedingStarted: Date { summary.seedingStartedAt ?? .distantPast }
     var submitted: Date { summary.submittedAt }
@@ -516,7 +522,8 @@ struct TorrentCoreMacHistoryView: View {
                             Text($0).tag($0)
                         }
                     }
-                    .frame(width: 180)
+                    // Sized to its content so the label and value fit at every text size (UI-001 slice 4).
+                    .fixedSize()
                     TorrentCoreMacHelpButton(
                         content: TorrentCoreHelpCatalog.History.category
                     )
@@ -528,7 +535,8 @@ struct TorrentCoreMacHistoryView: View {
                             Text(TorrentCoreDisplayFormatter.splitIdentifier($0)).tag($0)
                         }
                     }
-                    .frame(width: 180)
+                    // Sized to its content so the label and value fit at every text size (UI-001 slice 4).
+                    .fixedSize()
                     TorrentCoreMacHelpButton(content: TorrentCoreHelpCatalog.History.state)
                 }
                 HStack(spacing: 4) {
@@ -538,7 +546,8 @@ struct TorrentCoreMacHistoryView: View {
                         Text("Removed").tag(TorrentCoreHistoryOutcome.removed.rawValue)
                         Text("Abandoned").tag(TorrentCoreHistoryOutcome.abandoned.rawValue)
                     }
-                    .frame(width: 190)
+                    // Sized to its content so the label and value fit at every text size (UI-001 slice 4).
+                    .fixedSize()
                     TorrentCoreMacHelpButton(
                         content: TorrentCoreHelpCatalog.History.outcome
                     )
@@ -596,7 +605,8 @@ struct TorrentCoreMacHistoryView: View {
                             Text(TorrentCoreDisplayFormatter.splitIdentifier($0)).tag($0)
                         }
                     }
-                    .frame(width: 235)
+                    // Sized to its content so the label and value fit at every text size (UI-001 slice 4).
+                    .fixedSize()
                     .accessibilityIdentifier("history.rejectionReasonFilter")
                     TorrentCoreMacHelpButton(content: TorrentCoreHelpCatalog.History.rejectionReason)
                 }
@@ -691,7 +701,7 @@ struct TorrentCoreMacHistoryView: View {
             .customizationID("state")
 
             TableColumn(columnTitle(.outcome), value: \.outcome, comparator: .localizedStandard) {
-                Text(TorrentCoreDisplayFormatter.splitIdentifier($0.outcome))
+                Text($0.outcome)
             }
             .width(min: 55, ideal: 125)
             .defaultVisibility(.visible)
@@ -861,7 +871,7 @@ struct TorrentCoreMacHistoryView: View {
                 .customizationID("uploaded")
 
                 TableColumn(columnTitle(.waitReason), value: \.waitReason, comparator: .localizedStandard) {
-                    Text(TorrentCoreDisplayFormatter.operatorValue($0.summary.latestWaitReason))
+                    Text($0.waitReason.isEmpty ? TorrentCoreDisplayFormatter.missing : $0.waitReason)
                 }
                 .width(min: 130, ideal: 200)
                 .defaultVisibility(.hidden)
@@ -880,7 +890,7 @@ struct TorrentCoreMacHistoryView: View {
                     value: \TorrentCoreMacHistoryTableItem.removalKind,
                     comparator: .localizedStandard
                 ) {
-                    Text(TorrentCoreDisplayFormatter.operatorValue($0.summary.removalKind?.rawValue))
+                    Text($0.removalKind.isEmpty ? TorrentCoreDisplayFormatter.missing : $0.removalKind)
                 }
                 .width(min: 130, ideal: 220)
                 .defaultVisibility(.hidden)
@@ -1072,12 +1082,13 @@ struct TorrentCoreMacHistoryView: View {
                         phase: session.historyDetail.phase,
                         lastSuccessfulAt: session.historyDetail.lastSuccessfulAt
                     )
-                    TorrentCoreMacDetailRow(label: "Outcome", value: detail.outcome.rawValue)
+                    TorrentCoreMacDetailRow(
+                        label: "Outcome",
+                        value: TorrentCoreDisplayFormatter.codeWords(detail.outcome.rawValue)
+                    )
                     TorrentCoreMacDetailRow(
                         label: "State",
-                        value: TorrentCoreDisplayFormatter.operatorValue(
-                            detail.latestTorrentState
-                        )
+                        value: TorrentCoreDisplayFormatter.codeWords(detail.latestTorrentState)
                     )
                     TorrentCoreMacDetailRow(
                         label: "Progress",
@@ -1103,13 +1114,11 @@ struct TorrentCoreMacHistoryView: View {
                     )
                     TorrentCoreMacDetailRow(
                         label: "Removal Kind",
-                        value: TorrentCoreDisplayFormatter.operatorValue(
-                            detail.removalKind?.rawValue
-                        )
+                        value: TorrentCoreDisplayFormatter.codeWords(detail.removalKind?.rawValue)
                     )
                     TorrentCoreMacDetailRow(
                         label: "Removal Reason",
-                        value: TorrentCoreDisplayFormatter.operatorValue(detail.removalReason)
+                        value: TorrentCoreDisplayFormatter.codeWords(detail.removalReason)
                     )
                     Divider()
                     if let rejection = detail.payloadRejection {
@@ -1128,7 +1137,7 @@ struct TorrentCoreMacHistoryView: View {
                         label: "Summary",
                         value: TorrentCoreCompletionCallbackPresentation.feedbackSummary(
                             detail.completionCallbackFeedback
-                        ) ?? "--"
+                        ) ?? TorrentCoreDisplayFormatter.missing
                     )
                     .accessibilityIdentifier("history.feedback.summary")
                     TorrentCoreMacDetailRow(
@@ -1200,7 +1209,7 @@ struct TorrentCoreMacHistoryView: View {
     private func historyMagnetRow(_ magnetURI: String?) -> some View {
         LabeledContent("Magnet") {
             VStack(alignment: .trailing, spacing: 6) {
-                Text(copyableMagnetURI(magnetURI) ?? "--")
+                Text(copyableMagnetURI(magnetURI) ?? TorrentCoreDisplayFormatter.missing)
                     .multilineTextAlignment(.trailing)
                     .textSelection(.enabled)
 
@@ -1488,12 +1497,12 @@ struct TorrentCoreMacHistoryView: View {
             value.categoryKey ?? "",
             value.completionCallbackFinalResult ?? "",
             yesNo(value.dataDeleted),
-            TorrentCoreMacTableExport.isoTimestamp(value.downloadCompletedAt),
+            TorrentCoreMacTableExport.localTimestamp(value.downloadCompletedAt),
             value.downloadRootPath ?? "",
-            TorrentCoreMacTableExport.isoTimestamp(value.downloadStartedAt),
+            TorrentCoreMacTableExport.localTimestamp(value.downloadStartedAt),
             value.infoHash ?? "",
-            TorrentCoreMacTableExport.isoTimestamp(value.lastActivityAt),
-            TorrentCoreMacTableExport.isoTimestamp(value.lastUpdatedAt),
+            TorrentCoreMacTableExport.localTimestamp(value.lastActivityAt),
+            TorrentCoreMacTableExport.localTimestamp(value.lastUpdatedAt),
             value.latestCallbackStatus ?? "",
             String(value.latestConnectedPeerCount),
             String(value.latestDownloadRateBytesPerSecond),
@@ -1510,20 +1519,20 @@ struct TorrentCoreMacHistoryView: View {
             String(value.latestUploadRateBytesPerSecond),
             String(value.latestUploadedBytes),
             value.latestWaitReason ?? "",
-            TorrentCoreMacTableExport.isoTimestamp(value.metadataResolvedAt),
+            TorrentCoreMacTableExport.localTimestamp(value.metadataResolvedAt),
             value.name ?? "",
             value.outcome.rawValue,
             value.removalKind?.rawValue ?? "",
             value.removalReason ?? "",
-            TorrentCoreMacTableExport.isoTimestamp(value.removedAt),
+            TorrentCoreMacTableExport.localTimestamp(value.removedAt),
             yesNo(value.removedByCleanupPolicy),
-            TorrentCoreMacTableExport.isoTimestamp(value.seedingStartedAt),
-            TorrentCoreMacTableExport.isoTimestamp(value.submittedAt),
+            TorrentCoreMacTableExport.localTimestamp(value.seedingStartedAt),
+            TorrentCoreMacTableExport.localTimestamp(value.submittedAt),
             value.torrentID?.uuidString ?? "",
             value.payloadRejection?.reason ?? "", value.payloadRejection?.phase ?? "",
             value.payloadRejection?.offendingFiles.joined(separator: " | ") ?? "",
             value.payloadRejection?.observedFiles.joined(separator: " | ") ?? "",
-            TorrentCoreMacTableExport.isoTimestamp(value.payloadRejection?.nextAttemptAt),
+            TorrentCoreMacTableExport.localTimestamp(value.payloadRejection?.nextAttemptAt),
         ]
     }
 

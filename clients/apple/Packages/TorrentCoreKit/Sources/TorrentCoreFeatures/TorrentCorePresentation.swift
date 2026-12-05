@@ -160,36 +160,94 @@ public struct TorrentCoreTorrentListItem: Identifiable, Hashable, Sendable {
 }
 
 public enum TorrentCoreDisplayFormatter {
+    /// Shown for every missing value (Native UI Baseline, TVMaze NUI-056).
+    public static let missing = "—"
+
+    /// Sizes below half a kilobyte, zero included, show as missing: the smallest unit is KB (UI-001 slice 4).
+    public static let smallestShownByteCount: Int64 = 500
+
     public static func bytes(_ value: Int64?) -> String {
-        guard let value else {
-            return "--"
+        guard let value, value >= smallestShownByteCount else {
+            return missing
         }
-        return ByteCountFormatter.string(fromByteCount: value, countStyle: .file)
+        let formatter = ByteCountFormatter()
+        formatter.countStyle = .file
+        formatter.allowedUnits = [.useKB, .useMB, .useGB, .useTB, .usePB]
+        return formatter.string(fromByteCount: value)
     }
 
     public static func rate(_ value: Int64) -> String {
-        "\(ByteCountFormatter.string(fromByteCount: value, countStyle: .file))/s"
+        let size = bytes(value)
+        return size == missing ? missing : "\(size)/s"
     }
 
     public static func percent(_ value: Double) -> String {
         value.formatted(.number.precision(.fractionLength(1))) + "%"
     }
 
+    /// Local `yyyy-MM-dd HH:mm:ss`, 24-hour (Native UI Baseline, Dates and Times).
     public static func timestamp(_ value: Date?) -> String {
         guard let value else {
-            return "--"
+            return missing
         }
-        return value.formatted(
-            Date.FormatStyle()
-                .locale(Locale(identifier: "en_US_POSIX"))
-                .year()
-                .month(.defaultDigits)
-                .day(.defaultDigits)
-                .hour(.defaultDigits(amPM: .abbreviated))
-                .minute(.twoDigits)
+        return timestampText(value)
+    }
+
+    /// Local `yyyy-MM-dd HH:mm:ss` for a date that is present, as exports write it.
+    public static func timestampText(_ value: Date) -> String {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = .current
+        let style = Date.VerbatimFormatStyle(
+            format: "\(year: .defaultDigits)-\(month: .twoDigits)-\(day: .twoDigits) \(hour: .twoDigits(clock: .twentyFourHour, hourCycle: .zeroBased)):\(minute: .twoDigits):\(second: .twoDigits)",
+            locale: Locale(identifier: "en_US_POSIX"),
+            timeZone: .current,
+            calendar: calendar
         )
-        .replacingOccurrences(of: ",", with: "")
-        .replacingOccurrences(of: "\u{202F}", with: " ")
+        return style.format(value)
+    }
+
+    /// `HH:mm:ss`; hours count on past 24 (`26:05:12`).
+    public static func duration(seconds: Int64) -> String {
+        guard seconds >= 0 else {
+            return missing
+        }
+        let hours = seconds / 3_600
+        let minutes = (seconds % 3_600) / 60
+        let remainder = seconds % 60
+        return String(format: "%02lld:%02lld:%02lld", hours, minutes, remainder)
+    }
+
+    /// A stored code shown as words, display only: `automatic_cleanup` becomes "Automatic Cleanup",
+    /// `ManualRemovalWithData` becomes "Manual Removal With Data", and `vpn` becomes "VPN".
+    public static func codeWords(_ value: String?) -> String {
+        let trimmed = (value ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty, trimmed.caseInsensitiveCompare("Unknown") != .orderedSame else {
+            return missing
+        }
+        var words: [String] = []
+        var current = ""
+        let characters = Array(trimmed)
+        for (index, character) in characters.enumerated() {
+            if character == "_" || character == "-" || character == "." || character.isWhitespace {
+                if !current.isEmpty {
+                    words.append(current)
+                    current = ""
+                }
+                continue
+            }
+            if character.isUppercase, let last = current.last {
+                let nextIsLowercase = index + 1 < characters.count && characters[index + 1].isLowercase
+                if last.isLowercase || last.isNumber || (last.isUppercase && nextIsLowercase) {
+                    words.append(current)
+                    current = ""
+                }
+            }
+            current.append(character)
+        }
+        if !current.isEmpty {
+            words.append(current)
+        }
+        return words.map(displayWord).joined(separator: " ")
     }
 
     public static func state(_ value: TorrentCoreTorrentState) -> String {
@@ -215,7 +273,7 @@ public enum TorrentCoreDisplayFormatter {
         if let held {
             parts.append("Held #\(held)")
         }
-        return parts.isEmpty ? "--" : parts.joined(separator: " · ")
+        return parts.isEmpty ? missing : parts.joined(separator: " · ")
     }
 
     public static func waitReason(_ value: TorrentCoreWaitReason?) -> String {
@@ -232,7 +290,7 @@ public enum TorrentCoreDisplayFormatter {
 
     public static func splitIdentifier(_ value: String) -> String {
         guard !value.isEmpty else {
-            return "--"
+            return missing
         }
         var output = ""
         for character in value {
@@ -246,12 +304,22 @@ public enum TorrentCoreDisplayFormatter {
 
     public static func operatorValue(_ value: String?) -> String {
         guard let value else {
-            return "--"
+            return missing
         }
         let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
         return trimmed.isEmpty || trimmed.caseInsensitiveCompare("Unknown") == .orderedSame
-            ? "--"
+            ? missing
             : value
+    }
+
+    private static let acronyms: Set<String> = ["vpn"]
+
+    private static func displayWord(_ word: String) -> String {
+        let lowercased = word.lowercased()
+        if acronyms.contains(lowercased) {
+            return word.uppercased()
+        }
+        return word.prefix(1).uppercased() + word.dropFirst()
     }
 }
 

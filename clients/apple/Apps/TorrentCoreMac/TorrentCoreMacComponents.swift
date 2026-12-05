@@ -507,7 +507,7 @@ struct TorrentCoreMacCopyableDetailRow: View {
     }
 
     private var displayValue: String {
-        copyValue ?? "--"
+        copyValue ?? TorrentCoreDisplayFormatter.missing
     }
 
     private func copyToPasteboard() {

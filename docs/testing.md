@@ -166,6 +166,10 @@ roles, never a literal colour.
 Slice 3 adds `nativeViewsUseSharedTextStylesInsteadOfFixedFonts`: views use `torrentCoreFont`, never a fixed font or
 size, so all text follows the Text Size setting. The package test `textSizeStepsRunFromSmallerToLargest` covers the
 five sizes.
+Slice 4 adds `nativeViewsUseSharedValueFormattersInsteadOfOwnPlaceholdersAndUnits`: views take missing values, sizes,
+rates, and export dates from `TorrentCoreDisplayFormatter`, never `"--"`, `"N/A"`, a byte formatter, or an ISO date
+formatter of their own. Package tests cover local `yyyy-MM-dd HH:mm:ss` timestamps, KB sizes and rates with `—` under
+half a kilobyte, `HH:mm:ss` durations, and stored codes shown as words.
 
 The `TorrentCoreMac` scheme includes a unit target and a fixture-only UI target. Compile both without launching an app:
 
