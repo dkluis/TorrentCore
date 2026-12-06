@@ -254,7 +254,10 @@ compressed backup under `~/TorrentCore/.backups`, stages and replaces both manag
 preserves the external working directories and browser connection profiles, installs their LaunchAgents and operator
 helpers, and verifies Service API health/version, the WebUI2 endpoint, that ports `7033` and `7510` (or the
 `torrentcore.env` overrides) belong to the launchd-tracked process or its child, and legacy WebUI removal. VPN Disabled,
-Ready, and Degraded are valid outcomes when API health is successful. Deployment state and history live under
+Ready, and Degraded are valid outcomes when API health is successful. Right after a start the Service is `Checking`
+(confirming the VPN) and then `Activating` (loading its torrents); apply and verify read its state again for up to 120
+seconds until it settles (2026-12-06: Production stayed `Activating` past the single read three times). Deployment state
+and history live under
 `~/TorrentCore/.deploy`.
 
 A confirmed apply prints timestamped progress on stderr; its normal output is unchanged. It names each step as it

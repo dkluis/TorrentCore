@@ -141,6 +141,7 @@ These files are preserved and are not packaged as live runtime state:
 - Existing `Service` and `WebUI2` working directories are preserved in full.
 - `Scripts/torrentcore.env` remains host-local and is never overwritten by this package.
 - VPN `Disabled`, `Ready`, and `Degraded` are valid after installation when Service API health succeeds and WebUI2 is reachable.
+  Apply and verify wait up to 120 seconds while the Service is still `Checking` or `Activating` after its start.
 
 ## Payload Layout
 

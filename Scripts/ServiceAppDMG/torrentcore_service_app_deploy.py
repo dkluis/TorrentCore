@@ -635,6 +635,28 @@ def wait_for_json(url: str, timeout_seconds: int = 45) -> dict[str, Any]:
     raise DeployError(f"Service did not respond at {url}: {last_error}")
 
 
+SETTLED_VPN_PHASES = ("Disabled", "Ready", "Degraded")
+# The Service passes through these after a start: it confirms the VPN, then loads its torrents into the engine.
+STARTING_VPN_PHASES = ("Checking", "Activating")
+VPN_SETTLE_TIMEOUT_SECONDS = 120
+
+
+def wait_for_settled_vpn_phase(host_status_url: str, host: dict[str, Any],
+                               timeout_seconds: int = VPN_SETTLE_TIMEOUT_SECONDS) -> dict[str, Any]:
+    """Reads the host status again while the Service is still starting, up to the timeout, then checks its VPN state."""
+    deadline = time.monotonic() + timeout_seconds
+    phase = str(host.get("vpnConnectionPhase", ""))
+    while phase in STARTING_VPN_PHASES and time.monotonic() < deadline:
+        time.sleep(2)
+        host = wait_for_json(host_status_url)
+        phase = str(host.get("vpnConnectionPhase", ""))
+    if phase in STARTING_VPN_PHASES:
+        raise DeployError(f"Running Service was still starting after {timeout_seconds} seconds: VPN state {phase}")
+    if phase not in SETTLED_VPN_PHASES:
+        raise DeployError(f"Running Service reported an unexpected VPN state: {phase or '<missing>'}")
+    return host
+
+
 def wait_for_webui(url: str, timeout_seconds: int = 45) -> None:
     deadline = time.monotonic() + timeout_seconds
     last_error = "no response"
@@ -712,9 +734,8 @@ def verify_installed(ctx: Context, *, require_snapshot: bool, check_webui2_state
     if str(host.get("serviceVersion")) != ctx.service_metadata["version"]:
         raise DeployError(f"Running Service version {host.get('serviceVersion')} does not match the package Service "
                           f"version {ctx.service_metadata['version']}.")
+    host = wait_for_settled_vpn_phase(service_url + "/api/host/status", host)
     phase = str(host.get("vpnConnectionPhase", ""))
-    if phase not in {"Disabled", "Ready", "Degraded"}:
-        raise DeployError(f"Running Service reported an unexpected VPN state: {phase or '<missing>'}")
     progress.finish(f"Service version {host.get('serviceVersion')} is running; VPN {phase}")
     progress.start("Checking that the Service port belongs to its LaunchAgent")
     verify_port_owner("Service", SERVICE_LABEL, service_url)

@@ -141,6 +141,40 @@ ps() { print -- "/stale/copy/TorrentCoreService" }
 '''
 
 
+class DeployerVpnStateTests(unittest.TestCase):
+    URL = "http://127.0.0.1:7033/api/host/status"
+
+    def test_a_settled_state_passes_without_reading_again(self):
+        with patch.object(deploy, "wait_for_json") as read:
+            host = deploy.wait_for_settled_vpn_phase(self.URL, {"vpnConnectionPhase": "Ready"})
+        self.assertEqual("Ready", host["vpnConnectionPhase"])
+        read.assert_not_called()
+
+    def test_a_starting_service_is_read_again_until_it_settles(self):
+        replies = [{"vpnConnectionPhase": "Activating"}, {"vpnConnectionPhase": "Ready"}]
+        with patch.object(deploy, "wait_for_json", side_effect=replies) as read, \
+                patch.object(deploy.time, "sleep"):
+            host = deploy.wait_for_settled_vpn_phase(self.URL, {"vpnConnectionPhase": "Checking"})
+        self.assertEqual("Ready", host["vpnConnectionPhase"])
+        self.assertEqual(2, read.call_count)
+
+    def test_a_service_still_starting_at_the_timeout_fails_naming_the_state(self):
+        clock = iter([0.0, 1.0, 200.0])
+        with patch.object(deploy, "wait_for_json", return_value={"vpnConnectionPhase": "Activating"}), \
+                patch.object(deploy.time, "sleep"), \
+                patch.object(deploy.time, "monotonic", side_effect=lambda: next(clock)):
+            with self.assertRaisesRegex(deploy.DeployError, "still starting after 120 seconds: VPN state Activating"):
+                deploy.wait_for_settled_vpn_phase(self.URL, {"vpnConnectionPhase": "Activating"})
+
+    def test_an_unknown_state_fails_at_once(self):
+        with patch.object(deploy, "wait_for_json") as read:
+            with self.assertRaisesRegex(deploy.DeployError, "unexpected VPN state: Suspending"):
+                deploy.wait_for_settled_vpn_phase(self.URL, {"vpnConnectionPhase": "Suspending"})
+            with self.assertRaisesRegex(deploy.DeployError, "unexpected VPN state: <missing>"):
+                deploy.wait_for_settled_vpn_phase(self.URL, {})
+        read.assert_not_called()
+
+
 class InstallScriptPortOwnerTests(unittest.TestCase):
     def run_check(self, urls, tracked_pid, listeners):
         script = (ROOT / "Scripts/install-launch-agents.zsh").read_text()
