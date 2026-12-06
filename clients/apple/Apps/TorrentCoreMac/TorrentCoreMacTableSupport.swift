@@ -47,6 +47,8 @@ enum TorrentCoreMacTableSupport {
 /// so that the tables behind SwiftUI `Table` report and keep "no column autoresizing". Only that table class is affected
 /// (its name ends in `SwiftUIOutlineTableView`): menus, `List`, the sidebar, and other AppKit tables keep AppKit's
 /// behaviour. If a future macOS renames or replaces that class, this has no effect and tables behave as SwiftUI decides.
+/// A column the operator shows from the Columns menu moves after the existing columns, as TVMaze's does (Native UI
+/// Baseline, Tables; UI-001 slice 6 testing).
 enum TorrentCoreMacTableColumnSizing {
     /// Smallest width of any column: small enough to make any column narrow, large enough to grab its edge again.
     static let minimumWidth: CGFloat = 16
@@ -70,11 +72,16 @@ enum TorrentCoreMacTableColumnSizing {
             #selector(setter: NSTableView.columnAutoresizingStyle),
             #selector(NSTableView.torrentCore_setColumnAutoresizingStyle(_:))
         )
+        exchange(
+            #selector(setter: NSTableColumn.isHidden),
+            #selector(NSTableColumn.torrentCore_setHidden(_:)),
+            in: NSTableColumn.self
+        )
     }
 
-    private static func exchange(_ original: Selector, _ replacement: Selector) {
-        guard let originalMethod = class_getInstanceMethod(NSTableView.self, original),
-              let replacementMethod = class_getInstanceMethod(NSTableView.self, replacement) else { return }
+    private static func exchange(_ original: Selector, _ replacement: Selector, in type: AnyClass = NSTableView.self) {
+        guard let originalMethod = class_getInstanceMethod(type, original),
+              let replacementMethod = class_getInstanceMethod(type, replacement) else { return }
         method_exchangeImplementations(originalMethod, replacementMethod)
     }
 }
@@ -94,6 +101,21 @@ extension NSTableView {
         torrentCore_setColumnAutoresizingStyle(
             TorrentCoreMacTableColumnSizing.isSwiftUITable(self) ? .noColumnAutoresizing : style
         )
+    }
+}
+
+extension NSTableColumn {
+    /// Replaces the `isHidden` setter after `TorrentCoreMacTableColumnSizing.install()`; after the exchange the inner
+    /// call reaches the original setter. A column the operator shows in an on-screen SwiftUI `Table` moves to the end.
+    @objc fileprivate func torrentCore_setHidden(_ hidden: Bool) {
+        let wasHidden = isHidden
+        torrentCore_setHidden(hidden)
+        guard !hidden, wasHidden,
+              let tableView, tableView.window != nil,
+              TorrentCoreMacTableColumnSizing.isSwiftUITable(tableView),
+              let index = tableView.tableColumns.firstIndex(of: self),
+              index != tableView.numberOfColumns - 1 else { return }
+        tableView.moveColumn(index, toColumn: tableView.numberOfColumns - 1)
     }
 }
 
