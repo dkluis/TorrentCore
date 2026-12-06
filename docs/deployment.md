@@ -14,7 +14,7 @@ have been removed. The managed installer and `install-launch-agents.zsh all` rem
 LaunchAgent; see [Legacy WebUI Retirement](#legacy-webui-retirement).
 
 Service, WebUI2, and Native UI each have their own version and build (operator, 2026-12-04): Service `1.2.0` build
-`19`, WebUI2 `1.0.0` build `18`, Native `1.6.0` build `23`. Every DMG gets new numbers for the components it changes;
+`19`, WebUI2 `1.0.0` build `19`, Native `1.6.0` build `23`. Every DMG gets new numbers for the components it changes;
 an enhancement raises the minor version and a bug fix the patch version. Build `16` was the first release without the
 legacy WebUI; `1.0.0` build `17` was the last shared Service/WebUI2 identity.
 
