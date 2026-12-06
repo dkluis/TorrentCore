@@ -60,6 +60,7 @@ public sealed class EngineHostStatusDto
     public          bool?            VpnValidationEnabled                    { get; init; }
     public          string?          VpnConnectionPhase                      { get; init; }
     public          string?          VpnConnectionReason                     { get; init; }
+    public          string?          VpnConnectionReasonMessage              { get; init; }
     public          bool?            TorrentProcessingAvailable              { get; init; }
     public          string?          TorrentProcessingMessage                { get; init; }
     public          DateTimeOffset?  VpnLastCheckAtUtc                       { get; init; }

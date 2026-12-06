@@ -36,6 +36,7 @@ public sealed class TorrentHistoryDetailDto
     public required bool            InvokeCompletionCallback         { get; init; }
     public          string?         CompletionCallbackLabel          { get; init; }
     public          string?         LatestCallbackStatus             { get; init; }
+    public          string?         LatestCallbackStatusLabel        { get; init; }
     public          DateTimeOffset? CallbackStartedAt                { get; init; }
     public          DateTimeOffset? CallbackCompletedAt              { get; init; }
     public          string?         CallbackLastError                { get; init; }

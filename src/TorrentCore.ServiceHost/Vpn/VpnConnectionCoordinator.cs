@@ -1166,9 +1166,7 @@ internal sealed class VpnConnectionCoordinator(
                     : ActivityLogLevel.Warning,
                 Category = VpnEgressActivityEvents.Category,
                 EventType = VpnEgressActivityEvents.StateChanged,
-                Message = operatorMessage ?? (enabled
-                    ? "VPN connection is available. Torrent processing is active."
-                    : "VPN validation is disabled. Torrent processing is active."),
+                Message = VpnOperatorWording.TorrentProcessingMessage(enabled, operatorMessage),
                 ServiceInstanceId = serviceInstanceContext.ServiceInstanceId,
                 DetailsJson = JsonSerializer.Serialize(new
                 {

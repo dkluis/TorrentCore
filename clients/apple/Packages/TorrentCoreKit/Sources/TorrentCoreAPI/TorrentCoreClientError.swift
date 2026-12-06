@@ -14,6 +14,7 @@ public enum TorrentCoreOperation: String, Sendable {
     case peers
     case trackers
     case runtimeSettings
+    case allowedValues
     case addMagnet
     case pause
     case resume

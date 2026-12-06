@@ -371,6 +371,7 @@ func operationalMutationsRemainSingleItemAndRefreshAuthoritativeState() async th
     )
     var actionableTorrent = TorrentCorePreviewFixtures.downloadingTorrent
     actionableTorrent.canRefreshMetadata = true
+    actionableTorrent.canResetMetadataSession = true
     actionableTorrent.canRetryCompletionCallback = true
     let client = FakeServiceClient(torrents: [actionableTorrent])
     let session = TorrentCoreFeatureSession(
@@ -560,6 +561,29 @@ func peerAndTrackerDiagnosticsUseTheGlobalRefreshInterval() async throws {
     #expect(await client.calls.trackers >= 2)
     #expect(await sleeper.intervals.isEmpty == false)
     #expect(await sleeper.intervals.allSatisfy { $0 == 10 })
+}
+
+@Test
+@MainActor
+func allowedValuesLoadOncePerConnection() async throws {
+    let profile = try TorrentCoreConnectionProfile(
+        name: "Allowed values",
+        address: "http://allowed-values.test:7033"
+    )
+    let client = FakeServiceClient(torrents: [.initPreview])
+    let session = TorrentCoreFeatureSession(
+        profileStore: MemoryProfileStore(.init(profiles: [profile], activeProfileID: profile.id)),
+        clientFactory: FakeClientFactory(clients: [profile.baseURL: client]),
+        sleeper: ImmediateSleeper()
+    )
+    try await session.load()
+    await session.refresh(.dashboard)
+    await session.refresh(.torrents)
+    await session.refresh(.addMagnet)
+
+    #expect(await client.calls.allowedValues == 1)
+    #expect(session.allowedValues.phase == .current)
+    #expect(session.allowedValues.value == TorrentCorePreviewFixtures.allowedValues)
 }
 
 @Test
@@ -939,6 +963,7 @@ private actor FakeServiceClient: TorrentCoreServiceClientProtocol {
         var categories = 0
         var history = 0
         var historyFilterOptions = 0
+        var allowedValues = 0
         var historyDetail = 0
         var logs = 0
         var activityLogFilterOptions = 0
@@ -1075,6 +1100,11 @@ private actor FakeServiceClient: TorrentCoreServiceClientProtocol {
             values = Array(values.prefix(take))
         }
         return values
+    }
+
+    func allowedValues() async throws -> TorrentCoreAllowedValues {
+        calls.allowedValues += 1
+        return TorrentCorePreviewFixtures.allowedValues
     }
 
     func historyFilterOptions() async throws -> TorrentCoreHistoryFilterOptions {

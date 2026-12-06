@@ -1,18 +1,6 @@
 import Foundation
 import TorrentCoreAPI
 
-public enum TorrentCoreKnownTorrentState: String, CaseIterable, Codable, Hashable, Sendable {
-    case resolvingMetadata = "ResolvingMetadata"
-    case queued = "Queued"
-    case downloading = "Downloading"
-    case seeding = "Seeding"
-    case waitingForFileCompletion = "WaitingForFileCompletion"
-    case paused = "Paused"
-    case completed = "Completed"
-    case error = "Error"
-    case removed = "Removed"
-}
-
 public enum TorrentCoreTorrentCategoryFilter: Equatable, Hashable, Sendable {
     case all
     case uncategorized
@@ -327,23 +315,6 @@ public enum TorrentCoreDisplayFormatter {
 }
 
 public enum TorrentCoreCompletionCallbackPresentation {
-    public static func state(_ value: String?) -> String {
-        switch TorrentCoreDisplayFormatter.operatorValue(value) {
-        case "PendingFinalization":
-            return "Waiting For Final Payload"
-        case "WaitingForFeedback":
-            return "Waiting For TVMaze"
-        case "Invoked":
-            return "Final Feedback Received"
-        case "Failed":
-            return "Callback Failed"
-        case "TimedOut":
-            return "Callback Timed Out"
-        case let state:
-            return state
-        }
-    }
-
     public static func feedbackSummary(
         _ feedback: TorrentCoreCompletionCallbackFeedback?
     ) -> String? {

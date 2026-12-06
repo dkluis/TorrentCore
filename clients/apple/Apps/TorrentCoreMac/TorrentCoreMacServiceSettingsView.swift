@@ -32,34 +32,21 @@ struct TorrentCoreMacServiceSettingsView: View {
         var id: String { rawValue }
     }
 
-    private struct SettingChoice: Identifiable {
-        let value: String
-        let label: String
+    private typealias SettingChoice = TorrentCoreAllowedValues.Choice
 
-        var id: String { value }
+    // The Service sends the choices with their labels (UI-001 A-01); Native keeps no list of its own.
+    private var seedingStopModes: [SettingChoice] {
+        session.allowedValues.value?.seedingStopModes ?? []
     }
-
-    private static let seedingStopModes = [
-        SettingChoice(value: "Unlimited", label: "Unlimited"),
-        SettingChoice(value: "StopImmediately", label: "Stop immediately"),
-        SettingChoice(value: "StopAfterRatio", label: "Stop after ratio"),
-        SettingChoice(value: "StopAfterTime", label: "Stop after time"),
-        SettingChoice(value: "StopAfterRatioOrTime", label: "Stop after ratio or time"),
-    ]
-    private static let completedTorrentCleanupModes = [
-        SettingChoice(value: "Never", label: "Never"),
-        SettingChoice(value: "AfterCompletedMinutes", label: "After completion delay"),
-    ]
-    private static let engineEncryptionModes = [
-        SettingChoice(value: "PlainTextPreferred", label: "Plain text preferred"),
-        SettingChoice(value: "EncryptedPreferred", label: "Encrypted preferred"),
-        SettingChoice(value: "EncryptedRequired", label: "Encrypted required"),
-    ]
-    private static let expressVPNRecoveryModes = [
-        SettingChoice(value: "Disabled", label: "Disabled"),
-        SettingChoice(value: "DirectIspOnly", label: "Direct ISP only"),
-        SettingChoice(value: "AnyValidationFailure", label: "Any validation failure"),
-    ]
+    private var completedTorrentCleanupModes: [SettingChoice] {
+        session.allowedValues.value?.completedTorrentCleanupModes ?? []
+    }
+    private var engineEncryptionModes: [SettingChoice] {
+        session.allowedValues.value?.engineEncryptionModes ?? []
+    }
+    private var expressVPNRecoveryModes: [SettingChoice] {
+        session.allowedValues.value?.vpnRecoveryModes ?? []
+    }
 
     enum SettingsGroup: String, CaseIterable, Identifiable {
         case downloads
@@ -373,7 +360,7 @@ struct TorrentCoreMacServiceSettingsView: View {
                 Section("Seeding Stop Policy") {
                     choiceField(
                         selection: draft.seedingStopMode,
-                        choices: Self.seedingStopModes,
+                        choices: seedingStopModes,
                         content: TorrentCoreHelpCatalog.Settings.seedingStopMode,
                         identifier: "serviceSettings.seedingStopMode"
                     )
@@ -423,7 +410,7 @@ struct TorrentCoreMacServiceSettingsView: View {
                 Section("Completed Torrent Cleanup") {
                     choiceField(
                         selection: draft.completedTorrentCleanupMode,
-                        choices: Self.completedTorrentCleanupModes,
+                        choices: completedTorrentCleanupModes,
                         content: TorrentCoreHelpCatalog.Settings.completedTorrentCleanupMode,
                         identifier: "serviceSettings.completedTorrentCleanupMode"
                     )
@@ -523,7 +510,7 @@ struct TorrentCoreMacServiceSettingsView: View {
                     }
                     choiceField(
                         selection: draft.engineEncryptionMode,
-                        choices: Self.engineEncryptionModes,
+                        choices: engineEncryptionModes,
                         content: TorrentCoreHelpCatalog.Settings.engineEncryptionMode,
                         identifier: "serviceSettings.engineEncryptionMode"
                     )
@@ -635,7 +622,7 @@ struct TorrentCoreMacServiceSettingsView: View {
                     }
                     choiceField(
                         selection: draft.expressVPNAutomaticRecoveryMode,
-                        choices: Self.expressVPNRecoveryModes,
+                        choices: expressVPNRecoveryModes,
                         content: TorrentCoreHelpCatalog.Settings.expressVPNAutomaticRecoveryMode,
                         identifier: "serviceSettings.expressVPNAutomaticRecoveryMode"
                     )
@@ -1121,15 +1108,15 @@ struct TorrentCoreMacServiceSettingsView: View {
         }
 
         guard let draft = runtimeDraft else { return nil }
-        if !Self.seedingStopModes.contains(where: { $0.value == draft.seedingStopMode }) {
+        if !seedingStopModes.contains(where: { $0.value == draft.seedingStopMode }) {
             return "Choose a supported seeding stop mode."
         }
-        if !Self.completedTorrentCleanupModes.contains(
+        if !completedTorrentCleanupModes.contains(
             where: { $0.value == draft.completedTorrentCleanupMode }
         ) {
             return "Choose a supported completed-torrent cleanup mode."
         }
-        if !Self.engineEncryptionModes.contains(
+        if !engineEncryptionModes.contains(
             where: { $0.value == draft.engineEncryptionMode }
         ) {
             return "Choose a supported engine encryption mode."
@@ -1229,7 +1216,7 @@ struct TorrentCoreMacServiceSettingsView: View {
         if draft.vpnEgressEngineSuspensionTimeoutSeconds < 1 {
             return "VPN engine suspension timeout must be 1 or greater."
         }
-        if !Self.expressVPNRecoveryModes.contains(
+        if !expressVPNRecoveryModes.contains(
             where: { $0.value == draft.expressVPNAutomaticRecoveryMode }
         ) {
             return "ExpressVPN automatic recovery mode is invalid."

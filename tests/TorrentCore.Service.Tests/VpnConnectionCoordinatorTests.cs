@@ -54,6 +54,7 @@ public sealed class VpnConnectionCoordinatorTests
         Assert.False(status.StartupRecoveryCompleted);
         Assert.False(status.TorrentProcessingAvailable);
         Assert.Equal("DirectIsp", status.VpnConnectionReason);
+        Assert.Equal("The service is using the configured direct ISP connection.", status.VpnConnectionReasonMessage);
         Assert.NotNull(status.VpnLastCheckAtUtc);
         Assert.Null(status.VpnLastSuccessAtUtc);
         Assert.Equal(VpnEgressHttpScenarios.DirectIspIpv4, status.VpnObservedPublicIpv4);
@@ -90,6 +91,8 @@ public sealed class VpnConnectionCoordinatorTests
         Assert.True(status.StartupRecoveryCompleted);
         Assert.True(status.TorrentProcessingAvailable);
         Assert.Null(status.VpnConnectionReason);
+        Assert.Null(status.VpnConnectionReasonMessage);
+        Assert.Equal("VPN connection is available. Torrent processing is active.", status.TorrentProcessingMessage);
         Assert.NotNull(status.VpnLastCheckAtUtc);
         Assert.Equal(status.VpnLastCheckAtUtc, status.VpnLastSuccessAtUtc);
         Assert.Equal(VpnEgressHttpScenarios.VpnIpv4, status.VpnObservedPublicIpv4);

@@ -72,6 +72,7 @@ extension TorrentCoreHostStatus {
         vpnValidationEnabled = value.vpnValidationEnabled
         vpnConnectionPhase = value.vpnConnectionPhase
         vpnConnectionReason = value.vpnConnectionReason
+        vpnConnectionReasonMessage = value.vpnConnectionReasonMessage
         torrentProcessingAvailable = value.torrentProcessingAvailable
         torrentProcessingMessage = value.torrentProcessingMessage
         vpnLastCheckAt = value.vpnLastCheckAtUtc
@@ -145,12 +146,27 @@ extension TorrentCoreTorrentSummary {
         canReleaseHold = value.canReleaseHold
         canResumeNext = value.canResumeNext
         canResumeOnHold = value.canResumeOnHold
+        canResetMetadataSession = value.canResetMetadataSession
+        actionReasons = TorrentCoreActionReasons(
+            pause: value.pauseUnavailableReason,
+            resume: value.resumeUnavailableReason,
+            makeNext: value.makeNextUnavailableReason,
+            hold: value.holdUnavailableReason,
+            releaseHold: value.releaseHoldUnavailableReason,
+            resumeNext: value.resumeNextUnavailableReason,
+            resumeOnHold: value.resumeOnHoldUnavailableReason,
+            refreshMetadata: value.refreshMetadataUnavailableReason,
+            resetMetadataSession: value.resetMetadataSessionUnavailableReason,
+            retryCompletionCallback: value.retryCompletionCallbackUnavailableReason,
+            remove: value.removeUnavailableReason
+        )
         categoryKey = value.categoryKey
         completedAt = value.completedAtUtc
         completionCallbackInvokedAt = value.completionCallbackInvokedAtUtc
         completionCallbackLastError = value.completionCallbackLastError
         completionCallbackPendingSince = value.completionCallbackPendingSinceUtc
         completionCallbackState = value.completionCallbackState
+        completionCallbackStateLabel = value.completionCallbackStateLabel
         connectedPeerCount = Int(value.connectedPeerCount)
         downloadLastYieldedAt = value.downloadLastYieldedAtUtc
         downloadNoProgressStartedAt = value.downloadNoProgressStartedAtUtc
@@ -214,6 +230,20 @@ extension TorrentCoreTorrentDetail {
         canReleaseHold = value.canReleaseHold
         canResumeNext = value.canResumeNext
         canResumeOnHold = value.canResumeOnHold
+        canResetMetadataSession = value.canResetMetadataSession
+        actionReasons = TorrentCoreActionReasons(
+            pause: value.pauseUnavailableReason,
+            resume: value.resumeUnavailableReason,
+            makeNext: value.makeNextUnavailableReason,
+            hold: value.holdUnavailableReason,
+            releaseHold: value.releaseHoldUnavailableReason,
+            resumeNext: value.resumeNextUnavailableReason,
+            resumeOnHold: value.resumeOnHoldUnavailableReason,
+            refreshMetadata: value.refreshMetadataUnavailableReason,
+            resetMetadataSession: value.resetMetadataSessionUnavailableReason,
+            retryCompletionCallback: value.retryCompletionCallbackUnavailableReason,
+            remove: value.removeUnavailableReason
+        )
         categoryKey = value.categoryKey
         completedAt = value.completedAtUtc
         completionCallbackFeedback = value.completionCallbackFeedback.map(TorrentCoreCompletionCallbackFeedback.init)
@@ -223,6 +253,7 @@ extension TorrentCoreTorrentDetail {
         completionCallbackPendingReason = value.completionCallbackPendingReason
         completionCallbackPendingSince = value.completionCallbackPendingSinceUtc
         completionCallbackState = value.completionCallbackState
+        completionCallbackStateLabel = value.completionCallbackStateLabel
         connectedPeerCount = Int(value.connectedPeerCount)
         downloadLastYieldedAt = value.downloadLastYieldedAtUtc
         downloadNoProgressStartedAt = value.downloadNoProgressStartedAtUtc

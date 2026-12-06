@@ -281,12 +281,14 @@ struct TorrentCoreMacProcessingPausedOverlay: View {
                     .foregroundStyle(isRestarting ? TorrentCoreMacTheme.inProgress : TorrentCoreMacTheme.warning)
                 Text(isRestarting ? "Restarting Torrent Processing" : "Torrent Processing Paused")
                     .torrentCoreFont(.title2, weight: .semibold)
-                Text(hostStatus.torrentProcessingMessage
-                     ?? "VPN connection could not be confirmed. Torrent processing is paused.")
-                    .multilineTextAlignment(.center)
-                    .foregroundStyle(.secondary)
-                    .frame(maxWidth: 520)
-                if let reason = reasonText {
+                // The Service sends both sentences (UI-001 A-03); Native keeps no wording of its own.
+                if let message = hostStatus.torrentProcessingMessage {
+                    Text(message)
+                        .multilineTextAlignment(.center)
+                        .foregroundStyle(.secondary)
+                        .frame(maxWidth: 520)
+                }
+                if let reason = hostStatus.vpnConnectionReasonMessage {
                     Text(reason)
                         .torrentCoreFont(.caption)
                         .foregroundStyle(.secondary)
@@ -299,27 +301,6 @@ struct TorrentCoreMacProcessingPausedOverlay: View {
 
     private var isRestarting: Bool {
         hostStatus.vpnConnectionPhase == "Activating"
-    }
-
-    private var reasonText: String? {
-        switch hostStatus.vpnConnectionReason {
-        case "DirectIsp":
-            "The service is using the configured direct ISP connection."
-        case "InvalidResponse":
-            "The VPN check returned an invalid public address."
-        case "TimedOut":
-            "The VPN check timed out."
-        case "EndpointFailure":
-            "The VPN check service could not be reached."
-        case "UnexpectedFailure":
-            "The VPN check failed unexpectedly."
-        case "EngineActivationFailed":
-            "The VPN is available, but torrent processing could not restart."
-        case "EngineSuspensionFailed":
-            "Torrent processing could not be paused cleanly."
-        default:
-            nil
-        }
     }
 }
 

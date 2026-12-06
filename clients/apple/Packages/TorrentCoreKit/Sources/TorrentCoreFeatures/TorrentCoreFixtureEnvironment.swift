@@ -204,6 +204,10 @@ private actor TorrentCoreFixtureServiceClient: TorrentCoreServiceClientProtocol 
         return values
     }
 
+    func allowedValues() async throws -> TorrentCoreAllowedValues {
+        TorrentCorePreviewFixtures.allowedValues
+    }
+
     func historyFilterOptions() async throws -> TorrentCoreHistoryFilterOptions {
         .init(
             categoryKeys: distinctValues(historyValues.compactMap(\.categoryKey)),

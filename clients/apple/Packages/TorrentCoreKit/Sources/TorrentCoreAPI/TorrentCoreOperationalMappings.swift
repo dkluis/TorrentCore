@@ -21,6 +21,7 @@ extension TorrentCoreHistorySummary {
         lastActivityAt = value.lastActivityAt
         lastUpdatedAt = value.lastUpdatedAt
         latestCallbackStatus = value.latestCallbackStatus
+        latestCallbackStatusLabel = value.latestCallbackStatusLabel
         latestConnectedPeerCount = Int(value.latestConnectedPeerCount)
         latestDownloadRateBytesPerSecond = value.latestDownloadRateBytesPerSecond
         latestDownloadedBytes = value.latestDownloadedBytes
@@ -66,6 +67,7 @@ extension TorrentCoreHistoryDetail {
         lastActivityAt = value.lastActivityAt
         lastUpdatedAt = value.lastUpdatedAt
         latestCallbackStatus = value.latestCallbackStatus
+        latestCallbackStatusLabel = value.latestCallbackStatusLabel
         latestConnectedPeerCount = Int(value.latestConnectedPeerCount)
         latestDownloadRateBytesPerSecond = value.latestDownloadRateBytesPerSecond
         latestDownloadedBytes = value.latestDownloadedBytes

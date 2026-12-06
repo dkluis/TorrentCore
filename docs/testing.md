@@ -185,6 +185,11 @@ brackets), the tracker address (host and port only, never a path, query, or user
 value, and the connection activity summary log carrying its Torrent ID. The package test
 `trackersReadTheAddressAndNeverAsNoValue` reads the new tracker `address` and an older Service reply without it;
 `trackerExportKeepsEveryReceivedFieldInStableOrder` covers Address as the first export field.
+Slice 8: `ServiceListsReasonsAndWordingTests` covers the allowed values and their labels (the controller is called
+directly, with no host or database), the Pause states, every action reason, the automatic metadata reset reason, the
+callback labels, and the VPN sentences. The package tests `allowedValuesReasonsAndLabelsComeFromTheService` and
+`allowedValuesLoadOncePerConnection` cover reading them; the Mac source test
+`nativeViewsTakeListsAndOperatorWordingFromTheService` refuses copies of the lists and sentences in the Mac views.
 
 The `TorrentCoreMac` scheme includes a unit target and a fixture-only UI target. Compile both without launching an app:
 

@@ -357,11 +357,10 @@ struct TorrentCoreMacLogsView: View {
                 ) {
                     Picker("Level", selection: $draft.level) {
                         Text("All Levels").tag(TorrentCoreActivityLogLevel?.none)
-                        Text("Debug").tag(TorrentCoreActivityLogLevel?.some(.debug))
-                        Text("Information").tag(TorrentCoreActivityLogLevel?.some(.information))
-                        Text("Warning").tag(TorrentCoreActivityLogLevel?.some(.warning))
-                        Text("Error").tag(TorrentCoreActivityLogLevel?.some(.error))
-                        Text("Critical").tag(TorrentCoreActivityLogLevel?.some(.critical))
+                        // The Service sends the levels (UI-001 A-01); Native keeps no list of its own.
+                        ForEach(session.allowedValues.value?.logLevels ?? []) { level in
+                            Text(level.name).tag(TorrentCoreActivityLogLevel?.some(level.level))
+                        }
                     }
                     .labelsHidden()
                     .frame(width: 150)

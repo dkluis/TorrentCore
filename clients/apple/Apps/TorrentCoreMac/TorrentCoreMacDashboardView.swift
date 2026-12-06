@@ -198,12 +198,15 @@ struct TorrentCoreMacDashboardView: View {
                         )
                     }
                 }
-                Text(vpnOperatorMessage(status))
-                    .foregroundStyle(
-                        status.torrentProcessingAvailable == false
-                            ? TorrentCoreMacTheme.warning
-                            : Color.secondary
-                    )
+                // The Service always sends this sentence (UI-001 A-03); Native keeps no wording of its own.
+                if let processingMessage = status.torrentProcessingMessage {
+                    Text(processingMessage)
+                        .foregroundStyle(
+                            status.torrentProcessingAvailable == false
+                                ? TorrentCoreMacTheme.warning
+                                : Color.secondary
+                        )
+                }
                 if let recoveryMessage = status.expressVPNRecoveryMessage,
                    !recoveryMessage.isEmpty
                 {
@@ -248,19 +251,6 @@ struct TorrentCoreMacDashboardView: View {
             return TorrentCoreDisplayFormatter.missing
         }
         return available ? "Active" : "Paused"
-    }
-
-    private func vpnOperatorMessage(_ status: TorrentCoreHostStatus) -> String {
-        if let message = status.torrentProcessingMessage, !message.isEmpty {
-            return message
-        }
-        if status.vpnValidationEnabled == true {
-            return "VPN connection is available. Torrent processing is active."
-        }
-        if status.vpnValidationEnabled == nil {
-            return "VPN connection status is unavailable from this Service version."
-        }
-        return "VPN validation is disabled. Torrent processing is active."
     }
 
     private func transferMetrics(status: TorrentCoreHostStatus) -> some View {

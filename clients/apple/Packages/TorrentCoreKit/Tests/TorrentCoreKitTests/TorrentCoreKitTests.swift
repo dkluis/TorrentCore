@@ -143,29 +143,7 @@ func callbackFeedbackSummaryUsesDisplayMessageThenFinalResult() {
 
 @Test
 func operatorPresentationMatchesWebUITerms() {
-    #expect(
-        TorrentCoreCompletionCallbackPresentation.state("PendingFinalization")
-            == "Waiting For Final Payload"
-    )
-    #expect(
-        TorrentCoreCompletionCallbackPresentation.state("WaitingForFeedback")
-            == "Waiting For TVMaze"
-    )
-    #expect(
-        TorrentCoreCompletionCallbackPresentation.state("Invoked")
-            == "Final Feedback Received"
-    )
-    #expect(
-        TorrentCoreCompletionCallbackPresentation.state("Failed")
-            == "Callback Failed"
-    )
-    #expect(
-        TorrentCoreCompletionCallbackPresentation.state("TimedOut")
-            == "Callback Timed Out"
-    )
-    #expect(TorrentCoreCompletionCallbackPresentation.state("FutureState") == "FutureState")
-    #expect(TorrentCoreCompletionCallbackPresentation.state("Unknown") == "—")
-    #expect(TorrentCoreCompletionCallbackPresentation.state(nil) == "—")
+    // Callback state labels come from the Service (UI-001 A-03); the Kit keeps no copy of them.
     #expect(TorrentCoreDisplayFormatter.operatorValue("Unknown") == "—")
     #expect(TorrentCoreDisplayFormatter.operatorValue(" ") == "—")
     #expect(TorrentCoreDisplayFormatter.operatorValue(nil) == "—")
@@ -421,6 +399,42 @@ func trackersReadTheAddressAndNeverAsNoValue() async throws {
     #expect(trackers[1].address == nil)
     #expect(trackers[1].timeSinceLastAnnounceSeconds == nil)
     #expect(await recorder.entries.map(\.operationID) == ["Torrents_GetTrackers"])
+}
+
+@Test
+func allowedValuesReasonsAndLabelsComeFromTheService() async throws {
+    let recorder = RequestRecorder()
+    let transport = FixtureTransport(recorder: recorder)
+    let client = try TorrentCoreClient(
+        baseURL: #require(URL(string: "http://torrentcore.test:7033")),
+        healthTransport: transport,
+        readTransport: transport,
+        mutationTransport: transport
+    )
+
+    let values = try await client.allowedValues()
+    let torrents = try await client.torrents()
+    let detail = try await client.torrent(id: #require(UUID(uuidString: FixturePayloads.torrentID)))
+
+    #expect(values.torrentStates == ["ResolvingMetadata", "Queued", "Downloading"])
+    #expect(values.logLevels == [.init(level: .debug, name: "Debug"), .init(level: .warning, name: "Warning")])
+    #expect(values.historyOutcomes == ["Active", "Removed", "Abandoned"])
+    #expect(values.seedingStopModes == [.init(value: "StopImmediately", label: "Stop immediately")])
+    #expect(values.completedTorrentCleanupModes.first?.label == "After completion delay")
+    #expect(values.engineEncryptionModes.first?.value == "EncryptedPreferred")
+    #expect(values.vpnRecoveryModes.first?.label == "Direct ISP only")
+
+    let summary = try #require(torrents.first)
+    #expect(summary.canResetMetadataSession == false)
+    #expect(summary.actionReasons.resume == "Only a paused torrent or one in error can be resumed.")
+    #expect(
+        summary.actionReasons.resetMetadataSession
+            == "Only a torrent that is resolving metadata can reset its metadata session."
+    )
+    #expect(summary.actionReasons.pause == nil)
+    #expect(summary.completionCallbackStateLabel == "Waiting For TVMaze")
+    #expect(detail.canResetMetadataSession)
+    #expect(await recorder.entries.first?.operationID == "Parameters_GetAllowedValues")
 }
 
 @Test
@@ -975,6 +989,8 @@ private enum FixturePayloads {
             (200, activityLogFilterOptions)
         case "Torrents_GetTrackers":
             (200, trackers)
+        case "Parameters_GetAllowedValues":
+            (200, allowedValues)
         case "Torrents_Add":
             (201, detail)
         case "Torrents_Pause":
@@ -987,6 +1003,18 @@ private enum FixturePayloads {
             (500, "{}")
         }
     }
+
+    static let allowedValues = """
+    {
+      "torrentStates": ["ResolvingMetadata", "Queued", "Downloading"],
+      "logLevels": [{ "value": 0, "name": "Debug" }, { "value": 2, "name": "Warning" }],
+      "historyOutcomes": ["Active", "Removed", "Abandoned"],
+      "seedingStopModes": [{ "value": "StopImmediately", "label": "Stop immediately" }],
+      "completedTorrentCleanupModes": [{ "value": "AfterCompletedMinutes", "label": "After completion delay" }],
+      "engineEncryptionModes": [{ "value": "EncryptedPreferred", "label": "Encrypted preferred" }],
+      "vpnRecoveryModes": [{ "value": "DirectIspOnly", "label": "Direct ISP only" }]
+    }
+    """
 
     static let trackers = """
     [
@@ -1146,6 +1174,11 @@ private enum FixturePayloads {
       "canRemove": true,
       "canResume": false,
       "canRetryCompletionCallback": false,
+      "canResetMetadataSession": false,
+      "resumeUnavailableReason": "Only a paused torrent or one in error can be resumed.",
+      "resetMetadataSessionUnavailableReason": "Only a torrent that is resolving metadata can reset its metadata session.",
+      "completionCallbackState": "WaitingForFeedback",
+      "completionCallbackStateLabel": "Waiting For TVMaze",
       "categoryKey": "tv",
       "connectedPeerCount": 5,
       "downloadRateBytesPerSecond": 4096,
@@ -1178,6 +1211,7 @@ private enum FixturePayloads {
       "canRemove": true,
       "canResume": false,
       "canRetryCompletionCallback": false,
+      "canResetMetadataSession": true,
       "categoryKey": "tv",
       "connectedPeerCount": 5,
       "downloadRateBytesPerSecond": 4096,

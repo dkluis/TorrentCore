@@ -28,6 +28,7 @@ public sealed class TorrentDetailDto
     public          DateTimeOffset?    CompletedAtUtc                     { get; init; }
     public          DateTimeOffset?    LastActivityAtUtc                  { get; init; }
     public          string?            CompletionCallbackState            { get; init; }
+    public          string?            CompletionCallbackStateLabel      { get; init; }
     public          DateTimeOffset?    CompletionCallbackPendingSinceUtc  { get; init; }
     public          DateTimeOffset?    CompletionCallbackInvokedAtUtc     { get; init; }
     public          string?            CompletionCallbackFinalPayloadPath { get; init; }
@@ -45,4 +46,16 @@ public sealed class TorrentDetailDto
     public required bool               CanResumeNext                      { get; init; }
     public required bool               CanResumeOnHold                    { get; init; }
     public required bool               CanRemove                          { get; init; }
+    public required bool               CanResetMetadataSession           { get; init; }
+    public          string?            PauseUnavailableReason            { get; init; }
+    public          string?            ResumeUnavailableReason           { get; init; }
+    public          string?            MakeNextUnavailableReason         { get; init; }
+    public          string?            HoldUnavailableReason             { get; init; }
+    public          string?            ReleaseHoldUnavailableReason      { get; init; }
+    public          string?            ResumeNextUnavailableReason       { get; init; }
+    public          string?            ResumeOnHoldUnavailableReason     { get; init; }
+    public          string?            RefreshMetadataUnavailableReason  { get; init; }
+    public          string?            ResetMetadataSessionUnavailableReason { get; init; }
+    public          string?            RetryCompletionCallbackUnavailableReason { get; init; }
+    public          string?            RemoveUnavailableReason           { get; init; }
 }

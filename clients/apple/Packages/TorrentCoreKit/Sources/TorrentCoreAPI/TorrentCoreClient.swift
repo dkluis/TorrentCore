@@ -187,6 +187,18 @@ public struct TorrentCoreClient: Sendable {
         }
     }
 
+    /// The lists of allowed values (UI-001 A-01): torrent states, log levels, History outcomes, and Settings choices.
+    public func allowedValues() async throws -> TorrentCoreAllowedValues {
+        try await perform(.allowedValues) {
+            switch try await readClient.parametersGetAllowedValues() {
+            case let .ok(response):
+                return TorrentCoreAllowedValues(try response.body.json)
+            case let .undocumented(statusCode, _):
+                throw TorrentCoreClientError.unexpectedResponse(statusCode: statusCode)
+            }
+        }
+    }
+
     public func historyFilterOptions() async throws -> TorrentCoreHistoryFilterOptions {
         try await perform(.history) {
             switch try await readClient.historyGetFilterOptions(query: .init(includePayloadRejection: true)) {

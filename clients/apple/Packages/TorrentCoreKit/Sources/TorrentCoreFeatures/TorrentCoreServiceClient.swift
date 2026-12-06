@@ -10,6 +10,7 @@ public protocol TorrentCoreServiceClientProtocol: Sendable {
     func categories() async throws -> [TorrentCoreCategory]
     func history(query: TorrentCoreHistoryQuery) async throws -> [TorrentCoreHistorySummary]
     func historyFilterOptions() async throws -> TorrentCoreHistoryFilterOptions
+    func allowedValues() async throws -> TorrentCoreAllowedValues
     func historyDetail(torrentID: UUID) async throws -> TorrentCoreHistoryDetail
     func logs(query: TorrentCoreLogQuery) async throws -> [TorrentCoreActivityLogEntry]
     func activityLogFilterOptions() async throws -> TorrentCoreActivityLogFilterOptions

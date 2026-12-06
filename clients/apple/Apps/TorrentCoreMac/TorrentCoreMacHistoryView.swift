@@ -45,7 +45,7 @@ private struct TorrentCoreMacHistoryTableItem: Identifiable {
     var downloaded: Int64 { summary.latestDownloadedBytes }
     var total: Int64 { summary.latestTotalBytes ?? -1 }
     var callback: String {
-        TorrentCoreCompletionCallbackPresentation.state(summary.latestCallbackStatus)
+        TorrentCoreDisplayFormatter.operatorValue(summary.latestCallbackStatusLabel)
     }
     var removed: Date { summary.removedAt ?? .distantPast }
     var removalReason: String {
@@ -541,9 +541,10 @@ struct TorrentCoreMacHistoryView: View {
                 TorrentCoreMacFilterField(title: "Outcome", help: TorrentCoreHelpCatalog.History.outcome) {
                     Picker("Outcome", selection: $draft.outcome) {
                         Text("All Outcomes").tag("")
-                        Text("Active").tag(TorrentCoreHistoryOutcome.active.rawValue)
-                        Text("Removed").tag(TorrentCoreHistoryOutcome.removed.rawValue)
-                        Text("Abandoned").tag(TorrentCoreHistoryOutcome.abandoned.rawValue)
+                        // The Service sends the outcomes (UI-001 A-01); Native keeps no list of its own.
+                        ForEach(session.allowedValues.value?.historyOutcomes ?? [], id: \.self) { outcome in
+                            Text(TorrentCoreDisplayFormatter.codeWords(outcome)).tag(outcome)
+                        }
                     }
                     .labelsHidden()
                     .fixedSize()

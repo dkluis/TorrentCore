@@ -95,6 +95,8 @@ public struct TorrentCoreHistorySummary: Codable, Hashable, Sendable, Identifiab
     public var lastActivityAt: Date?
     public var lastUpdatedAt: Date
     public var latestCallbackStatus: String?
+    /// The operator label for `latestCallbackStatus`, from the Service (UI-001 A-03).
+    public var latestCallbackStatusLabel: String?
     public var latestConnectedPeerCount: Int
     public var latestDownloadRateBytesPerSecond: Int64
     public var latestDownloadedBytes: Int64
@@ -140,6 +142,8 @@ public struct TorrentCoreHistoryDetail: Codable, Hashable, Sendable {
     public var lastActivityAt: Date?
     public var lastUpdatedAt: Date
     public var latestCallbackStatus: String?
+    /// The operator label for `latestCallbackStatus`, from the Service (UI-001 A-03).
+    public var latestCallbackStatusLabel: String?
     public var latestConnectedPeerCount: Int
     public var latestDownloadRateBytesPerSecond: Int64
     public var latestDownloadedBytes: Int64

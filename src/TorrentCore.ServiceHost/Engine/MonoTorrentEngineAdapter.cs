@@ -4504,17 +4504,9 @@ public sealed class MonoTorrentEngineAdapter(ITorrentStateStore torrentStateStor
                 manager.MagnetLink?.AnnounceUrls?.Count ?? 0;
     }
 
-    private static bool CanPause(ContractTorrentState state)
-    {
-        return state is ContractTorrentState.Downloading or ContractTorrentState.Seeding or
-                ContractTorrentState.Queued or ContractTorrentState.ResolvingMetadata or
-                ContractTorrentState.WaitingForFileCompletion;
-    }
+    private static bool CanPause(ContractTorrentState state) => TorrentActionAvailability.CanPause(state);
 
-    private static bool CanResume(ContractTorrentState state)
-    {
-        return state is ContractTorrentState.Paused or ContractTorrentState.Error;
-    }
+    private static bool CanResume(ContractTorrentState state) => TorrentActionAvailability.CanResume(state);
 
     private static bool IsManagerRunning(TorrentManager manager)
     {
@@ -4661,9 +4653,9 @@ public sealed class MonoTorrentEngineAdapter(ITorrentStateStore torrentStateStor
         };
     }
 
-    private static TorrentSummaryDto MapSummary(TorrentSnapshot snapshot, TorrentQueueDiagnostic diagnostic)
+    private TorrentSummaryDto MapSummary(TorrentSnapshot snapshot, TorrentQueueDiagnostic diagnostic)
     {
-        var queueCapabilities = TorrentQueuePolicy.GetCapabilities(snapshot);
+        var actions = TorrentActionAvailability.For(snapshot, metadataResetCoordinator.IsRunning(snapshot.TorrentId));
         return new TorrentSummaryDto
         {
             TorrentId                         = snapshot.TorrentId,
@@ -4689,27 +4681,40 @@ public sealed class MonoTorrentEngineAdapter(ITorrentStateStore torrentStateStor
             CompletedAtUtc                    = snapshot.CompletedAtUtc,
             LastActivityAtUtc                 = snapshot.LastActivityAtUtc,
             CompletionCallbackState           = snapshot.CompletionCallbackState?.ToString(),
+            CompletionCallbackStateLabel = CompletionCallbackStateLabels.For(snapshot.CompletionCallbackState),
             CompletionCallbackPendingSinceUtc = snapshot.CompletionCallbackPendingSinceUtc,
             CompletionCallbackInvokedAtUtc    = snapshot.CompletionCallbackInvokedAtUtc,
             CompletionCallbackLastError       = snapshot.CompletionCallbackLastError,
             ErrorMessage                      = snapshot.ErrorMessage,
-            CanRefreshMetadata                = CanRefreshMetadata(snapshot.State),
-            CanRetryCompletionCallback        = CanRetryCompletionCallback(snapshot.CompletionCallbackState),
-            CanPause                          = CanPause(snapshot.State),
-            CanResume                         = CanResume(snapshot.State),
-            CanMakeNext                       = queueCapabilities.CanMakeNext,
-            CanHold                           = queueCapabilities.CanHold,
-            CanReleaseHold                    = queueCapabilities.CanReleaseHold,
-            CanResumeNext                     = queueCapabilities.CanResumeNext,
-            CanResumeOnHold                   = queueCapabilities.CanResumeOnHold,
-            CanRemove                         = snapshot.State is not ContractTorrentState.Removed,
+            CanRefreshMetadata                = actions.RefreshMetadata.Allowed,
+            CanRetryCompletionCallback        = actions.RetryCompletionCallback.Allowed,
+            CanPause                          = actions.Pause.Allowed,
+            CanResume                         = actions.Resume.Allowed,
+            CanMakeNext                       = actions.MakeNext.Allowed,
+            CanHold                           = actions.Hold.Allowed,
+            CanReleaseHold                    = actions.ReleaseHold.Allowed,
+            CanResumeNext                     = actions.ResumeNext.Allowed,
+            CanResumeOnHold                   = actions.ResumeOnHold.Allowed,
+            CanRemove                         = actions.Remove.Allowed,
+            CanResetMetadataSession           = actions.ResetMetadataSession.Allowed,
+            PauseUnavailableReason            = actions.Pause.UnavailableReason,
+            ResumeUnavailableReason           = actions.Resume.UnavailableReason,
+            MakeNextUnavailableReason         = actions.MakeNext.UnavailableReason,
+            HoldUnavailableReason             = actions.Hold.UnavailableReason,
+            ReleaseHoldUnavailableReason      = actions.ReleaseHold.UnavailableReason,
+            ResumeNextUnavailableReason       = actions.ResumeNext.UnavailableReason,
+            ResumeOnHoldUnavailableReason     = actions.ResumeOnHold.UnavailableReason,
+            RefreshMetadataUnavailableReason  = actions.RefreshMetadata.UnavailableReason,
+            ResetMetadataSessionUnavailableReason = actions.ResetMetadataSession.UnavailableReason,
+            RetryCompletionCallbackUnavailableReason = actions.RetryCompletionCallback.UnavailableReason,
+            RemoveUnavailableReason           = actions.Remove.UnavailableReason,
         };
     }
 
     private TorrentDetailDto MapDetail(TorrentSnapshot snapshot, TorrentQueueDiagnostic diagnostic,
         RuntimeSettingsSnapshot?                       runtimeSettings, TorrentManager? manager = null)
     {
-        var queueCapabilities = TorrentQueuePolicy.GetCapabilities(snapshot);
+        var actions = TorrentActionAvailability.For(snapshot, metadataResetCoordinator.IsRunning(snapshot.TorrentId));
         var callbackFinalPayloadPath = Path.Combine(
             snapshot.DownloadRootPath ?? servicePaths.DownloadRootPath, snapshot.Name
         );
@@ -4754,6 +4759,7 @@ public sealed class MonoTorrentEngineAdapter(ITorrentStateStore torrentStateStor
             CompletedAtUtc                     = snapshot.CompletedAtUtc,
             LastActivityAtUtc                  = snapshot.LastActivityAtUtc,
             CompletionCallbackState            = snapshot.CompletionCallbackState?.ToString(),
+            CompletionCallbackStateLabel = CompletionCallbackStateLabels.For(snapshot.CompletionCallbackState),
             CompletionCallbackPendingSinceUtc  = snapshot.CompletionCallbackPendingSinceUtc,
             CompletionCallbackInvokedAtUtc     = snapshot.CompletionCallbackInvokedAtUtc,
             CompletionCallbackFinalPayloadPath = callbackFinalPayloadPath,
@@ -4761,28 +4767,36 @@ public sealed class MonoTorrentEngineAdapter(ITorrentStateStore torrentStateStor
             CompletionCallbackLastError        = snapshot.CompletionCallbackLastError,
             CompletionCallbackFeedback         = CompletionCallbackFeedbackMapper.Deserialize(snapshot.CompletionCallbackFeedbackJson),
             ErrorMessage                       = snapshot.ErrorMessage,
-            CanRefreshMetadata                 = CanRefreshMetadata(snapshot.State),
-            CanRetryCompletionCallback         = CanRetryCompletionCallback(snapshot.CompletionCallbackState),
-            CanPause                           = CanPause(snapshot.State),
-            CanResume                          = CanResume(snapshot.State),
-            CanMakeNext                        = queueCapabilities.CanMakeNext,
-            CanHold                           = queueCapabilities.CanHold,
-            CanReleaseHold                    = queueCapabilities.CanReleaseHold,
-            CanResumeNext                     = queueCapabilities.CanResumeNext,
-            CanResumeOnHold                   = queueCapabilities.CanResumeOnHold,
-            CanRemove                          = snapshot.State is not ContractTorrentState.Removed,
+            CanRefreshMetadata                = actions.RefreshMetadata.Allowed,
+            CanRetryCompletionCallback        = actions.RetryCompletionCallback.Allowed,
+            CanPause                          = actions.Pause.Allowed,
+            CanResume                         = actions.Resume.Allowed,
+            CanMakeNext                       = actions.MakeNext.Allowed,
+            CanHold                           = actions.Hold.Allowed,
+            CanReleaseHold                    = actions.ReleaseHold.Allowed,
+            CanResumeNext                     = actions.ResumeNext.Allowed,
+            CanResumeOnHold                   = actions.ResumeOnHold.Allowed,
+            CanRemove                         = actions.Remove.Allowed,
+            CanResetMetadataSession           = actions.ResetMetadataSession.Allowed,
+            PauseUnavailableReason            = actions.Pause.UnavailableReason,
+            ResumeUnavailableReason           = actions.Resume.UnavailableReason,
+            MakeNextUnavailableReason         = actions.MakeNext.UnavailableReason,
+            HoldUnavailableReason             = actions.Hold.UnavailableReason,
+            ReleaseHoldUnavailableReason      = actions.ReleaseHold.UnavailableReason,
+            ResumeNextUnavailableReason       = actions.ResumeNext.UnavailableReason,
+            ResumeOnHoldUnavailableReason     = actions.ResumeOnHold.UnavailableReason,
+            RefreshMetadataUnavailableReason  = actions.RefreshMetadata.UnavailableReason,
+            ResetMetadataSessionUnavailableReason = actions.ResetMetadataSession.UnavailableReason,
+            RetryCompletionCallbackUnavailableReason = actions.RetryCompletionCallback.UnavailableReason,
+            RemoveUnavailableReason           = actions.Remove.UnavailableReason,
         };
     }
 
-    private static bool CanRefreshMetadata(ContractTorrentState state)
-    {
-        return state == ContractTorrentState.ResolvingMetadata;
-    }
+    private static bool CanRefreshMetadata(ContractTorrentState state) =>
+        TorrentActionAvailability.CanRefreshMetadata(state);
 
-    private static bool CanRetryCompletionCallback(TorrentCompletionCallbackState? callbackState)
-    {
-        return callbackState is TorrentCompletionCallbackState.Failed or TorrentCompletionCallbackState.TimedOut;
-    }
+    private static bool CanRetryCompletionCallback(TorrentCompletionCallbackState? callbackState) =>
+        TorrentActionAvailability.CanRetryCompletionCallback(callbackState);
 
     private TorrentCompletionFinalizationCheckResult CreateFinalizationCheckResult(TorrentSnapshot snapshot,
         RuntimeSettingsSnapshot runtimeSettings, TorrentManager? manager)

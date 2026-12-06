@@ -124,6 +124,9 @@ public final class TorrentCoreFeatureSession {
     public private(set) var peers = TorrentCoreFeatureSnapshot<[TorrentCorePeer]>()
     public private(set) var trackers = TorrentCoreFeatureSnapshot<[TorrentCoreTracker]>()
     public private(set) var runtimeSettings = TorrentCoreFeatureSnapshot<TorrentCoreRuntimeSettings>()
+    /// The Service's lists of allowed values (UI-001 A-01), loaded once per connection. Native offers no built-in
+    /// lists instead; on failure the snapshot keeps the error, and the views say so.
+    public private(set) var allowedValues = TorrentCoreFeatureSnapshot<TorrentCoreAllowedValues>()
     public private(set) var activeMutation: TorrentCoreOperation?
     public private(set) var context: TorrentCoreFeatureContext = .none
 
@@ -311,6 +314,34 @@ public final class TorrentCoreFeatureSession {
         await refresh(requestedContext, expectedGeneration: nil)
     }
 
+    /// Loads the lists of allowed values for the active connection (UI-001 A-01).
+    public func refreshAllowedValues() async {
+        guard let requestedProfile = activeProfile else {
+            return
+        }
+        let requestedGeneration = generation
+        allowedValues.beginLoading()
+        do {
+            let serviceClient = try serviceClient(for: requestedProfile)
+            let values = try await serviceClient.allowedValues()
+            guard activeProfile?.id == requestedProfile.id,
+                  generation == requestedGeneration,
+                  !Task.isCancelled
+            else {
+                return
+            }
+            allowedValues.succeed(values, at: now())
+        } catch {
+            guard activeProfile?.id == requestedProfile.id,
+                  generation == requestedGeneration,
+                  !(error is CancellationError)
+            else {
+                return
+            }
+            allowedValues.fail(message: errorMessage(error))
+        }
+    }
+
     public func refreshHistoryFilterOptions() async {
         guard let requestedProfile = activeProfile else {
             return
@@ -432,7 +463,7 @@ public final class TorrentCoreFeatureSession {
     }
 
     public func canResetMetadataSession(_ torrent: TorrentCoreTorrentSummary) -> Bool {
-        connectionState.isConnected && torrent.torrentID != nil
+        connectionState.isConnected && torrent.torrentID != nil && torrent.canResetMetadataSession
     }
 
     public func canRetryCompletionCallback(_ torrent: TorrentCoreTorrentSummary) -> Bool {
@@ -835,6 +866,7 @@ public final class TorrentCoreFeatureSession {
         peers.reset()
         trackers.reset()
         runtimeSettings.reset()
+        allowedValues.reset()
     }
 
     private func ensureUniqueAddress(_ baseURL: URL, excluding profileID: UUID?) throws {
@@ -1127,6 +1159,9 @@ public final class TorrentCoreFeatureSession {
         health = serviceHealth
         acceptHostStatus(loadedHost, for: context)
         connectionState = .connected(profileID: profile.id, connectedAt: now())
+        if allowedValues.value == nil, allowedValues.phase != .loading {
+            await refreshAllowedValues()
+        }
         return loadedHost
     }
 

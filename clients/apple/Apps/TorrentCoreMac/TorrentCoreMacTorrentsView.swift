@@ -307,7 +307,7 @@ private extension TorrentCoreTorrentListItem {
     var noProgressSortValue: Date { summary.downloadNoProgressStartedAt ?? .distantPast }
     var lastYieldedSortValue: Date { summary.downloadLastYieldedAt ?? .distantPast }
     var errorText: String { summary.errorMessage ?? "" }
-    var callbackText: String { summary.completionCallbackState ?? "" }
+    var callbackText: String { summary.completionCallbackStateLabel ?? "" }
     var callbackPendingSortValue: Date { summary.completionCallbackPendingSince ?? .distantPast }
     var callbackInvokedSortValue: Date { summary.completionCallbackInvokedAt ?? .distantPast }
     var callbackErrorText: String { summary.completionCallbackLastError ?? "" }
@@ -659,9 +659,10 @@ struct TorrentCoreMacTorrentsView: View {
             TorrentCoreMacFilterField(title: "State", help: TorrentCoreHelpCatalog.Torrents.state) {
                 Picker("State", selection: $draft.state) {
                     Text("All States").tag("")
-                    ForEach(TorrentCoreKnownTorrentState.allCases, id: \.rawValue) { state in
-                        Text(TorrentCoreDisplayFormatter.splitIdentifier(state.rawValue))
-                            .tag(state.rawValue)
+                    // The Service sends the states (UI-001 A-01); Native keeps no list of its own.
+                    ForEach(session.allowedValues.value?.torrentStates ?? [], id: \.self) { state in
+                        Text(TorrentCoreDisplayFormatter.splitIdentifier(state))
+                            .tag(state)
                     }
                 }
                 .labelsHidden()
@@ -1944,8 +1945,8 @@ private struct TorrentCoreMacTorrentInspector: View {
             TorrentCoreMacDetailRow(
                 label: "Callback",
                 value: TorrentCoreDisplayFormatter.operatorValue(
-                    detail?.completionCallbackState
-                        ?? fallback.summary.completionCallbackState
+                    detail?.completionCallbackStateLabel
+                        ?? fallback.summary.completionCallbackStateLabel
                 )
             )
             TorrentCoreMacDetailRow(

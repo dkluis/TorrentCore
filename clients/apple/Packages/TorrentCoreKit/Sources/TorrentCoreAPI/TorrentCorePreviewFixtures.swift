@@ -450,6 +450,42 @@ public enum TorrentCorePreviewFixtures {
         ),
     ]
 
+    public static let allowedValues = TorrentCoreAllowedValues(
+        torrentStates: [
+            "ResolvingMetadata", "Queued", "Downloading", "Seeding", "WaitingForFileCompletion",
+            "Paused", "Completed", "Error", "Removed",
+        ],
+        logLevels: [
+            .init(level: .debug, name: "Debug"),
+            .init(level: .information, name: "Information"),
+            .init(level: .warning, name: "Warning"),
+            .init(level: .error, name: "Error"),
+            .init(level: .critical, name: "Critical"),
+        ],
+        historyOutcomes: ["Active", "Removed", "Abandoned"],
+        seedingStopModes: [
+            .init(value: "Unlimited", label: "Unlimited"),
+            .init(value: "StopImmediately", label: "Stop immediately"),
+            .init(value: "StopAfterRatio", label: "Stop after ratio"),
+            .init(value: "StopAfterTime", label: "Stop after time"),
+            .init(value: "StopAfterRatioOrTime", label: "Stop after ratio or time"),
+        ],
+        completedTorrentCleanupModes: [
+            .init(value: "Never", label: "Never"),
+            .init(value: "AfterCompletedMinutes", label: "After completion delay"),
+        ],
+        engineEncryptionModes: [
+            .init(value: "PlainTextPreferred", label: "Plain text preferred"),
+            .init(value: "EncryptedPreferred", label: "Encrypted preferred"),
+            .init(value: "EncryptedRequired", label: "Encrypted required"),
+        ],
+        vpnRecoveryModes: [
+            .init(value: "Disabled", label: "Disabled"),
+            .init(value: "DirectIspOnly", label: "Direct ISP only"),
+            .init(value: "AnyValidationFailure", label: "Any validation failure"),
+        ]
+    )
+
     public static let trackers = [
         TorrentCoreTracker(
             address: "tracker.example.org:6969",

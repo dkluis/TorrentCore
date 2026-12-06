@@ -131,6 +131,8 @@ public struct TorrentCoreHostStatus: Codable, Hashable, Sendable {
     public var vpnValidationEnabled: Bool?
     public var vpnConnectionPhase: String?
     public var vpnConnectionReason: String?
+    /// The operator sentence for `vpnConnectionReason`, from the Service (UI-001 A-03).
+    public var vpnConnectionReasonMessage: String?
     public var torrentProcessingAvailable: Bool?
     public var torrentProcessingMessage: String?
     public var vpnLastCheckAt: Date?
@@ -202,6 +204,47 @@ public struct TorrentCoreDashboardLifecycle: Codable, Hashable, Sendable {
     public var torrentsRemovedCount: Int
 }
 
+/// The Service's reason for each torrent action that is unavailable; nil when the action is available (UI-001 A-02).
+public struct TorrentCoreActionReasons: Codable, Hashable, Sendable {
+    public var pause: String?
+    public var resume: String?
+    public var makeNext: String?
+    public var hold: String?
+    public var releaseHold: String?
+    public var resumeNext: String?
+    public var resumeOnHold: String?
+    public var refreshMetadata: String?
+    public var resetMetadataSession: String?
+    public var retryCompletionCallback: String?
+    public var remove: String?
+
+    public init(
+        pause: String? = nil,
+        resume: String? = nil,
+        makeNext: String? = nil,
+        hold: String? = nil,
+        releaseHold: String? = nil,
+        resumeNext: String? = nil,
+        resumeOnHold: String? = nil,
+        refreshMetadata: String? = nil,
+        resetMetadataSession: String? = nil,
+        retryCompletionCallback: String? = nil,
+        remove: String? = nil
+    ) {
+        self.pause = pause
+        self.resume = resume
+        self.makeNext = makeNext
+        self.hold = hold
+        self.releaseHold = releaseHold
+        self.resumeNext = resumeNext
+        self.resumeOnHold = resumeOnHold
+        self.refreshMetadata = refreshMetadata
+        self.resetMetadataSession = resetMetadataSession
+        self.retryCompletionCallback = retryCompletionCallback
+        self.remove = remove
+    }
+}
+
 public struct TorrentCoreTorrentSummary: Codable, Hashable, Sendable {
     public var addedAt: Date
     public var canPause: Bool
@@ -214,12 +257,17 @@ public struct TorrentCoreTorrentSummary: Codable, Hashable, Sendable {
     public var canReleaseHold: Bool = false
     public var canResumeNext: Bool = false
     public var canResumeOnHold: Bool = false
+    public var canResetMetadataSession: Bool = false
+    /// Why each unavailable action is unavailable, as the Service words it (UI-001 A-02).
+    public var actionReasons = TorrentCoreActionReasons()
     public var categoryKey: String?
     public var completedAt: Date?
     public var completionCallbackInvokedAt: Date?
     public var completionCallbackLastError: String?
     public var completionCallbackPendingSince: Date?
     public var completionCallbackState: String?
+    /// The operator label for `completionCallbackState`, from the Service (UI-001 A-03).
+    public var completionCallbackStateLabel: String?
     public var connectedPeerCount: Int
     public var downloadLastYieldedAt: Date? = nil
     public var downloadNoProgressStartedAt: Date? = nil
@@ -279,6 +327,9 @@ public struct TorrentCoreTorrentDetail: Codable, Hashable, Sendable {
     public var canReleaseHold: Bool = false
     public var canResumeNext: Bool = false
     public var canResumeOnHold: Bool = false
+    public var canResetMetadataSession: Bool = false
+    /// Why each unavailable action is unavailable, as the Service words it (UI-001 A-02).
+    public var actionReasons = TorrentCoreActionReasons()
     public var categoryKey: String?
     public var completedAt: Date?
     public var completionCallbackFeedback: TorrentCoreCompletionCallbackFeedback?
@@ -288,6 +339,8 @@ public struct TorrentCoreTorrentDetail: Codable, Hashable, Sendable {
     public var completionCallbackPendingReason: String?
     public var completionCallbackPendingSince: Date?
     public var completionCallbackState: String?
+    /// The operator label for `completionCallbackState`, from the Service (UI-001 A-03).
+    public var completionCallbackStateLabel: String?
     public var connectedPeerCount: Int
     public var downloadLastYieldedAt: Date? = nil
     public var downloadNoProgressStartedAt: Date? = nil

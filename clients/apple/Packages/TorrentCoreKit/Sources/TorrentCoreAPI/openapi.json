@@ -109,6 +109,106 @@
         ],
         "type": "object"
       },
+      "AllowedLogLevelDto": {
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "nullable": true,
+            "type": "string"
+          },
+          "value": {
+            "format": "int32",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "name",
+          "value"
+        ],
+        "type": "object"
+      },
+      "AllowedValueChoiceDto": {
+        "additionalProperties": false,
+        "properties": {
+          "label": {
+            "nullable": true,
+            "type": "string"
+          },
+          "value": {
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "required": [
+          "label",
+          "value"
+        ],
+        "type": "object"
+      },
+      "AllowedValuesDto": {
+        "additionalProperties": false,
+        "properties": {
+          "completedTorrentCleanupModes": {
+            "items": {
+              "$ref": "#/components/schemas/AllowedValueChoiceDto"
+            },
+            "nullable": true,
+            "type": "array"
+          },
+          "engineEncryptionModes": {
+            "items": {
+              "$ref": "#/components/schemas/AllowedValueChoiceDto"
+            },
+            "nullable": true,
+            "type": "array"
+          },
+          "historyOutcomes": {
+            "items": {
+              "type": "string"
+            },
+            "nullable": true,
+            "type": "array"
+          },
+          "logLevels": {
+            "items": {
+              "$ref": "#/components/schemas/AllowedLogLevelDto"
+            },
+            "nullable": true,
+            "type": "array"
+          },
+          "seedingStopModes": {
+            "items": {
+              "$ref": "#/components/schemas/AllowedValueChoiceDto"
+            },
+            "nullable": true,
+            "type": "array"
+          },
+          "torrentStates": {
+            "items": {
+              "type": "string"
+            },
+            "nullable": true,
+            "type": "array"
+          },
+          "vpnRecoveryModes": {
+            "items": {
+              "$ref": "#/components/schemas/AllowedValueChoiceDto"
+            },
+            "nullable": true,
+            "type": "array"
+          }
+        },
+        "required": [
+          "completedTorrentCleanupModes",
+          "engineEncryptionModes",
+          "historyOutcomes",
+          "logLevels",
+          "seedingStopModes",
+          "torrentStates",
+          "vpnRecoveryModes"
+        ],
+        "type": "object"
+      },
       "CleanupByDateRequest": {
         "additionalProperties": false,
         "properties": {
@@ -688,6 +788,10 @@
             "type": "string"
           },
           "vpnConnectionReason": {
+            "nullable": true,
+            "type": "string"
+          },
+          "vpnConnectionReasonMessage": {
             "nullable": true,
             "type": "string"
           },
@@ -1425,6 +1529,9 @@
           "canRemove": {
             "type": "boolean"
           },
+          "canResetMetadataSession": {
+            "type": "boolean"
+          },
           "canResume": {
             "type": "boolean"
           },
@@ -1475,6 +1582,10 @@
             "nullable": true,
             "type": "string"
           },
+          "completionCallbackStateLabel": {
+            "nullable": true,
+            "type": "string"
+          },
           "connectedPeerCount": {
             "format": "int32",
             "type": "integer"
@@ -1506,6 +1617,10 @@
             "nullable": true,
             "type": "integer"
           },
+          "holdUnavailableReason": {
+            "nullable": true,
+            "type": "string"
+          },
           "infoHash": {
             "nullable": true,
             "type": "string"
@@ -1525,7 +1640,15 @@
             "nullable": true,
             "type": "string"
           },
+          "makeNextUnavailableReason": {
+            "nullable": true,
+            "type": "string"
+          },
           "name": {
+            "nullable": true,
+            "type": "string"
+          },
+          "pauseUnavailableReason": {
             "nullable": true,
             "type": "string"
           },
@@ -1542,6 +1665,38 @@
             "format": "int32",
             "nullable": true,
             "type": "integer"
+          },
+          "refreshMetadataUnavailableReason": {
+            "nullable": true,
+            "type": "string"
+          },
+          "releaseHoldUnavailableReason": {
+            "nullable": true,
+            "type": "string"
+          },
+          "removeUnavailableReason": {
+            "nullable": true,
+            "type": "string"
+          },
+          "resetMetadataSessionUnavailableReason": {
+            "nullable": true,
+            "type": "string"
+          },
+          "resumeNextUnavailableReason": {
+            "nullable": true,
+            "type": "string"
+          },
+          "resumeOnHoldUnavailableReason": {
+            "nullable": true,
+            "type": "string"
+          },
+          "resumeUnavailableReason": {
+            "nullable": true,
+            "type": "string"
+          },
+          "retryCompletionCallbackUnavailableReason": {
+            "nullable": true,
+            "type": "string"
           },
           "savePath": {
             "nullable": true,
@@ -1579,6 +1734,7 @@
           "canRefreshMetadata",
           "canReleaseHold",
           "canRemove",
+          "canResetMetadataSession",
           "canResume",
           "canResumeNext",
           "canResumeOnHold",
@@ -1665,6 +1821,10 @@
             "type": "string"
           },
           "latestCallbackStatus": {
+            "nullable": true,
+            "type": "string"
+          },
+          "latestCallbackStatusLabel": {
             "nullable": true,
             "type": "string"
           },
@@ -1868,6 +2028,10 @@
             "type": "string"
           },
           "latestCallbackStatus": {
+            "nullable": true,
+            "type": "string"
+          },
+          "latestCallbackStatusLabel": {
             "nullable": true,
             "type": "string"
           },
@@ -2122,6 +2286,9 @@
           "canRemove": {
             "type": "boolean"
           },
+          "canResetMetadataSession": {
+            "type": "boolean"
+          },
           "canResume": {
             "type": "boolean"
           },
@@ -2161,6 +2328,10 @@
             "nullable": true,
             "type": "string"
           },
+          "completionCallbackStateLabel": {
+            "nullable": true,
+            "type": "string"
+          },
           "connectedPeerCount": {
             "format": "int32",
             "type": "integer"
@@ -2192,6 +2363,10 @@
             "nullable": true,
             "type": "integer"
           },
+          "holdUnavailableReason": {
+            "nullable": true,
+            "type": "string"
+          },
           "isDownloadYielded": {
             "type": "boolean"
           },
@@ -2203,7 +2378,15 @@
             "nullable": true,
             "type": "string"
           },
+          "makeNextUnavailableReason": {
+            "nullable": true,
+            "type": "string"
+          },
           "name": {
+            "nullable": true,
+            "type": "string"
+          },
+          "pauseUnavailableReason": {
             "nullable": true,
             "type": "string"
           },
@@ -2220,6 +2403,38 @@
             "format": "int32",
             "nullable": true,
             "type": "integer"
+          },
+          "refreshMetadataUnavailableReason": {
+            "nullable": true,
+            "type": "string"
+          },
+          "releaseHoldUnavailableReason": {
+            "nullable": true,
+            "type": "string"
+          },
+          "removeUnavailableReason": {
+            "nullable": true,
+            "type": "string"
+          },
+          "resetMetadataSessionUnavailableReason": {
+            "nullable": true,
+            "type": "string"
+          },
+          "resumeNextUnavailableReason": {
+            "nullable": true,
+            "type": "string"
+          },
+          "resumeOnHoldUnavailableReason": {
+            "nullable": true,
+            "type": "string"
+          },
+          "resumeUnavailableReason": {
+            "nullable": true,
+            "type": "string"
+          },
+          "retryCompletionCallbackUnavailableReason": {
+            "nullable": true,
+            "type": "string"
           },
           "state": {
             "$ref": "#/components/schemas/TorrentState"
@@ -2253,6 +2468,7 @@
           "canRefreshMetadata",
           "canReleaseHold",
           "canRemove",
+          "canResetMetadataSession",
           "canResume",
           "canResumeNext",
           "canResumeOnHold",
@@ -3384,6 +3600,26 @@
         ]
       }
     },
+    "/api/parameters/allowed-values": {
+      "get": {
+        "operationId": "Parameters_GetAllowedValues",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AllowedValuesDto"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "Parameters"
+        ]
+      }
+    },
     "/api/torrents": {
       "get": {
         "operationId": "Torrents_GetAll",
@@ -4385,6 +4621,9 @@
     },
     {
       "name": "Maintenance"
+    },
+    {
+      "name": "Parameters"
     },
     {
       "name": "Torrents"

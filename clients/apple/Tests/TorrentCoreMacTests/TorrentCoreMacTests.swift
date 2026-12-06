@@ -527,3 +527,38 @@ func tableFiltersSaveAndRestoreAndTorrentsKeepEarlierSavedChoices() throws {
     TorrentCoreMacTorrentFilters(searchText: "alpha").save(defaults: defaults)
     #expect(TorrentCoreMacTorrentFilters.saved(defaults: defaults) == .init(searchText: "alpha"))
 }
+
+@Test
+func nativeViewsTakeListsAndOperatorWordingFromTheService() throws {
+    // UI-001 slice 8 (A-01, A-03): the allowed values, callback labels, and VPN sentences come from the Service;
+    // views keep no copies of their own.
+    let appFolder = URL(fileURLWithPath: #filePath)
+        .deletingLastPathComponent()
+        .deletingLastPathComponent()
+        .deletingLastPathComponent()
+        .appendingPathComponent("Apps/TorrentCoreMac", isDirectory: true)
+    let files = try FileManager.default.contentsOfDirectory(at: appFolder, includingPropertiesForKeys: nil)
+        .filter { $0.pathExtension == "swift" }
+    #expect(files.count > 10)
+    let copies = [
+        // Settings choices
+        "Stop after ratio", "After completion delay", "Plain text preferred", "Encrypted preferred",
+        "Encrypted required", "Direct ISP only", "Any validation failure",
+        // Log levels and History outcomes as fixed picker rows
+        ".some(.debug)", ".some(.critical)", "Text(\"Abandoned\")", "TorrentCoreKnownTorrentState",
+        // Completion callback labels
+        "Waiting For Final Payload", "Waiting For TVMaze", "Final Feedback Received", "Callback Failed",
+        "Callback Timed Out",
+        // VPN sentences
+        "direct ISP connection", "The VPN check", "could not restart", "could not be paused cleanly",
+        "Torrent processing is active", "Torrent processing is paused", "unavailable from this Service version",
+    ]
+    var violations: [String] = []
+    for file in files {
+        let text = try String(contentsOf: file, encoding: .utf8)
+        for copy in copies where text.contains(copy) {
+            violations.append("\(file.lastPathComponent): \(copy)")
+        }
+    }
+    #expect(violations.isEmpty, "Use the Service lists and wording: \(violations.joined(separator: "; "))")
+}
