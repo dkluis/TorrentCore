@@ -27,7 +27,7 @@ plutil -lint "$INFO" >/dev/null
 [[ "$(plutil -extract CFBundleIdentifier raw -o - "$INFO")" == "com.conadv.torrentcore.webui2" ]] || fail "Bundle identifier is incorrect."
 [[ "$(plutil -extract CFBundleExecutable raw -o - "$INFO")" == "TorrentCoreWebUI2" ]] || fail "Bundle executable is incorrect."
 [[ "$(plutil -extract CFBundleShortVersionString raw -o - "$INFO")" == "1.0.0" ]] || fail "Bundle version is not 1.0.0."
-[[ "$(plutil -extract CFBundleVersion raw -o - "$INFO")" == "19" ]] || fail "Bundle build is not 19."
+[[ "$(plutil -extract CFBundleVersion raw -o - "$INFO")" == "20" ]] || fail "Bundle build is not 20."
 [[ "$(plutil -extract LSMinimumSystemVersion raw -o - "$INFO")" == "26.0" ]] || fail "Minimum macOS version is not 26.0."
 [[ "$(plutil -extract LSBackgroundOnly raw -o - "$INFO")" == "true" ]] || fail "Bundle is not background-only."
 [[ -x "$MAIN" && -x "$HELPER" ]] || fail "Bundle executables are incomplete."
