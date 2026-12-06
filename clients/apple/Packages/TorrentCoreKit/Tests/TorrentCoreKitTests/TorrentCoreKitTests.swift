@@ -468,6 +468,26 @@ func filterOptionsUseDedicatedUnfilteredEndpoints() async throws {
 }
 
 @Test
+func removeRefusedByTheServiceShowsTheServiceMessage() async throws {
+    // UI-001 slice 8: remove declares 409, so its refusal reads as the Service's message, not an unexpected reply.
+    let transport = FailureTransport(failure: .conflict)
+    let serviceClient = try TorrentCoreClient(
+        baseURL: #require(URL(string: "http://torrentcore.test:7033")),
+        healthTransport: transport,
+        readTransport: transport,
+        mutationTransport: transport
+    )
+
+    do {
+        _ = try await serviceClient.remove(id: UUID(), deleteData: false)
+        Issue.record("Expected a typed service error")
+    } catch let TorrentCoreClientError.service(problem) {
+        #expect(problem.code == "metadata_reset_in_progress")
+        #expect(problem.detail == "An automatic metadata reset is already running.")
+    }
+}
+
+@Test
 func problemDetailsAndNetworkFailuresKeepTheirMeaning() async throws {
     let serviceClient = try TorrentCoreClient(
         baseURL: #require(URL(string: "http://torrentcore.test:7033")),
@@ -913,6 +933,7 @@ private struct FixtureTransport: ClientTransport {
 private struct FailureTransport: ClientTransport {
     enum Failure: Sendable {
         case problem
+        case conflict
         case offline
         case interrupted
         case denied
@@ -934,6 +955,12 @@ private struct FailureTransport: ClientTransport {
             return (
                 HTTPResponse(status: .badRequest, headerFields: headers),
                 HTTPBody(FixturePayloads.problem)
+            )
+        case .conflict:
+            let headers: HTTPFields = [.contentType: "application/problem+json"]
+            return (
+                HTTPResponse(status: .conflict, headerFields: headers),
+                HTTPBody(FixturePayloads.metadataResetConflict)
             )
         case .offline:
             throw URLError(.cannotConnectToHost)
@@ -1252,6 +1279,17 @@ private enum FixturePayloads {
         }
         """
     }
+
+    static let metadataResetConflict = """
+    {
+      "title": "TorrentCore request failed.",
+      "status": 409,
+      "detail": "An automatic metadata reset is already running.",
+      "code": "metadata_reset_in_progress",
+      "target": "torrentId",
+      "traceId": "trace-409"
+    }
+    """
 
     static let problem = """
     {

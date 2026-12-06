@@ -433,8 +433,8 @@ public sealed class MonoTorrentEngineAdapterReviewFixTests
         public Task<int> CountAsync(CancellationToken cancellationToken)
             => Inner.CountAsync(cancellationToken);
 
-        public Task<bool> ExistsByInfoHashAsync(string infoHash, CancellationToken cancellationToken)
-            => Inner.ExistsByInfoHashAsync(infoHash, cancellationToken);
+        public Task<Guid?> FindTorrentIdByInfoHashAsync(string infoHash, CancellationToken cancellationToken)
+            => Inner.FindTorrentIdByInfoHashAsync(infoHash, cancellationToken);
 
         public async Task<IReadOnlyList<TorrentSnapshot>> ListAsync(CancellationToken cancellationToken)
         {

@@ -255,7 +255,9 @@ separate CA-Server work. Normal valid-media completion is already accepted.
 - Hold excludes queued work until no non-held runnable work remains queued. Automatic release consumes the hold and
   preserves ordinary order. Pause remains a separate indefinite operator state and clears priority and Hold intent.
   Pause is allowed only while resolving metadata, queued, or downloading (operator, 2026-12-06); in any other state the
-  Service refuses it with `invalid_state`.
+  Service refuses it with `invalid_state`. A refused action carries the same reason sentence as its unavailable flag,
+  and while an automatic metadata reset runs every action, Remove included, is refused with "An automatic metadata
+  reset is already running." (operator, 2026-12-06).
 - Incomplete paused work can Resume at the ordinary tail, Resume Next into priority order, or Resume on Hold. These
   transitions and their queue diagnostics survive Service restart.
 - An unresolved magnet may occupy a metadata reservation for at most the configured metadata-resolution time slice

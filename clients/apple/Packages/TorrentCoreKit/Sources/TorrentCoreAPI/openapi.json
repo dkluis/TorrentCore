@@ -1382,6 +1382,14 @@
             "nullable": true,
             "type": "object"
           },
+          "existingTorrentId": {
+            "format": "uuid",
+            "nullable": true,
+            "type": "string"
+          },
+          "existingTorrentState": {
+            "$ref": "#/components/schemas/TorrentState"
+          },
           "instance": {
             "nullable": true,
             "type": "string"
@@ -4348,6 +4356,16 @@
               }
             },
             "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServiceProblemDetailsDto"
+                }
+              }
+            },
+            "description": "Conflict"
           },
           "503": {
             "content": {

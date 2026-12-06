@@ -158,7 +158,7 @@ public sealed class ServiceListsReasonsAndWordingTests
     }
 
     [Fact]
-    public void AutomaticMetadataReset_TurnsOffPauseResumeRefreshAndReset()
+    public void AutomaticMetadataReset_TurnsOffPauseResumeRefreshResetAndRemove()
     {
         const string resetRunning = "An automatic metadata reset is already running.";
         var resolving = TorrentActionAvailability.For(Snapshot(ContractTorrentState.ResolvingMetadata), true);
@@ -166,11 +166,51 @@ public sealed class ServiceListsReasonsAndWordingTests
         Assert.Equal(resetRunning, resolving.Pause.UnavailableReason);
         Assert.Equal(resetRunning, resolving.RefreshMetadata.UnavailableReason);
         Assert.Equal(resetRunning, resolving.ResetMetadataSession.UnavailableReason);
+        Assert.False(resolving.Remove.Allowed);
+        Assert.Equal(resetRunning, resolving.Remove.UnavailableReason);
         // A state that does not allow the action keeps its own reason.
         Assert.Equal("Only a paused torrent or one in error can be resumed.", resolving.Resume.UnavailableReason);
 
         var error = TorrentActionAvailability.For(Snapshot(ContractTorrentState.Error), true);
         Assert.Equal(resetRunning, error.Resume.UnavailableReason);
+    }
+
+    [Fact]
+    public void Refusals_GiveTheSameReasonAsTheFlag()
+    {
+        var seeding = Snapshot(ContractTorrentState.Seeding);
+        Assert.Equal(TorrentActionAvailability.PauseReason, TorrentActionAvailability.RefusalReason(seeding, "pause"));
+        Assert.Equal(TorrentActionAvailability.ResumeReason, TorrentActionAvailability.RefusalReason(seeding, "resume"));
+        Assert.Equal(
+            TorrentActionAvailability.RefreshMetadataReason,
+            TorrentActionAvailability.RefusalReason(seeding, "refresh_metadata"));
+        Assert.Equal(
+            TorrentActionAvailability.ResetMetadataSessionReason,
+            TorrentActionAvailability.RefusalReason(seeding, "reset_metadata_session"));
+        Assert.Equal(
+            TorrentActionAvailability.RetryCompletionCallbackReason,
+            TorrentActionAvailability.RefusalReason(seeding, "retry_completion_callback"));
+        Assert.Equal(TorrentActionAvailability.ResumeNextReason, TorrentActionAvailability.RefusalReason(seeding, "resume_next"));
+        Assert.Equal(
+            TorrentActionAvailability.ResumeOnHoldReason,
+            TorrentActionAvailability.RefusalReason(seeding, "resume_on_hold"));
+
+        var next = Snapshot(ContractTorrentState.Queued);
+        next.PriorityQueueOrder = 1;
+        Assert.Equal(TorrentActionAvailability.AlreadyNextReason, TorrentActionAvailability.RefusalReason(next, "make_next"));
+
+        var held = Snapshot(ContractTorrentState.Queued);
+        held.IsQueueHeld = true;
+        Assert.Equal(TorrentActionAvailability.AlreadyOnHoldReason, TorrentActionAvailability.RefusalReason(held, "hold"));
+
+        // The torrent changed between the check and the change: the action's state reason.
+        var queued = Snapshot(ContractTorrentState.Queued);
+        Assert.Equal(TorrentActionAvailability.HoldReason, TorrentActionAvailability.RefusalReason(queued, "hold"));
+        Assert.Equal(
+            TorrentActionAvailability.ReleaseHoldReason,
+            TorrentActionAvailability.RefusalReason(Snapshot(ContractTorrentState.Downloading), "release_hold"));
+
+        Assert.Throws<ArgumentOutOfRangeException>(() => TorrentActionAvailability.RefusalReason(queued, "unknown"));
     }
 
     [Theory]

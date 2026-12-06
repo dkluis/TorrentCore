@@ -588,6 +588,91 @@ func allowedValuesLoadOncePerConnection() async throws {
 
 @Test
 @MainActor
+func allowedValuesThatFailToLoadFailTheConnectionUntilTheyLoad() async throws {
+    let profile = try TorrentCoreConnectionProfile(
+        name: "Allowed values failure",
+        address: "http://allowed-values-failure.test:7033"
+    )
+    let client = FakeServiceClient(torrents: [.initPreview])
+    let session = TorrentCoreFeatureSession(
+        profileStore: MemoryProfileStore(.init(profiles: [profile], activeProfileID: profile.id)),
+        clientFactory: FakeClientFactory(clients: [profile.baseURL: client]),
+        sleeper: ImmediateSleeper()
+    )
+    await client.failAllowedValues(.unexpectedResponse(statusCode: 500))
+    try await session.load()
+    session.setContext(.torrents)
+    await session.refresh()
+
+    #expect(!session.connectionState.isConnected)
+    #expect(session.allowedValues.value == nil)
+    guard case let .stale(message) = session.torrents.phase else {
+        Issue.record("The Torrents page should show the failure.")
+        return
+    }
+    #expect(message.hasPrefix("The lists of allowed values could not be loaded: "))
+
+    await client.failAllowedValues(nil)
+    await session.refresh()
+
+    #expect(session.connectionState.isConnected)
+    #expect(session.allowedValues.value == TorrentCorePreviewFixtures.allowedValues)
+    #expect(session.torrents.phase == .current)
+}
+
+@Test
+@MainActor
+func allowedValuesThatCannotBeReachedMarkTheConnectionOffline() async throws {
+    let profile = try TorrentCoreConnectionProfile(
+        name: "Allowed values offline",
+        address: "http://allowed-values-offline.test:7033"
+    )
+    let client = FakeServiceClient(torrents: [.initPreview])
+    let session = TorrentCoreFeatureSession(
+        profileStore: MemoryProfileStore(.init(profiles: [profile], activeProfileID: profile.id)),
+        clientFactory: FakeClientFactory(clients: [profile.baseURL: client]),
+        sleeper: ImmediateSleeper()
+    )
+    await client.failAllowedValues(.offline)
+    try await session.load()
+    session.setContext(.torrents)
+    await session.refresh()
+
+    guard case .offline = session.connectionState else {
+        Issue.record("A list load that cannot reach the Service should mark the connection offline.")
+        return
+    }
+}
+
+@Test
+@MainActor
+func allowedValuesReloadInTheSameRefreshWhenTheServiceRestarts() async throws {
+    let profile = try TorrentCoreConnectionProfile(
+        name: "Allowed values restart",
+        address: "http://allowed-values-restart.test:7033"
+    )
+    let client = FakeServiceClient(torrents: [.initPreview])
+    let session = TorrentCoreFeatureSession(
+        profileStore: MemoryProfileStore(.init(profiles: [profile], activeProfileID: profile.id)),
+        clientFactory: FakeClientFactory(clients: [profile.baseURL: client]),
+        sleeper: ImmediateSleeper()
+    )
+    try await session.load()
+    session.setContext(.torrents)
+    await session.refresh()
+    #expect(await client.calls.allowedValues == 1)
+
+    await client.setServiceInstanceID(UUID())
+    await session.refresh()
+
+    #expect(await client.calls.allowedValues == 2)
+    #expect(session.connectionState.isConnected)
+    #expect(session.allowedValues.phase == .current)
+    #expect(session.allowedValues.value == TorrentCorePreviewFixtures.allowedValues)
+}
+
+@Test
+@MainActor
 func masterDataContextsLoadOnceEvenWhenAutoRefreshIsEnabled() async throws {
     let profile = try TorrentCoreConnectionProfile(
         name: "Master data",
@@ -988,6 +1073,7 @@ private actor FakeServiceClient: TorrentCoreServiceClientProtocol {
     private(set) var calls = Calls()
     private var isOffline = false
     private var probeFailuresRemaining = 0
+    private var allowedValuesFailure: TorrentCoreClientError?
     private var hostStatusValue: TorrentCoreHostStatus
     private var torrentValues: [TorrentCoreTorrentSummary]
     private var historyValues: [TorrentCoreHistorySummary]
@@ -1022,6 +1108,10 @@ private actor FakeServiceClient: TorrentCoreServiceClientProtocol {
 
     func setServiceInstanceID(_ serviceInstanceID: UUID) {
         hostStatusValue.serviceInstanceID = serviceInstanceID
+    }
+
+    func failAllowedValues(_ error: TorrentCoreClientError?) {
+        allowedValuesFailure = error
     }
 
     func failNextProbes(_ count: Int) {
@@ -1104,6 +1194,10 @@ private actor FakeServiceClient: TorrentCoreServiceClientProtocol {
 
     func allowedValues() async throws -> TorrentCoreAllowedValues {
         calls.allowedValues += 1
+        try checkConnection()
+        if let allowedValuesFailure {
+            throw allowedValuesFailure
+        }
         return TorrentCorePreviewFixtures.allowedValues
     }
 

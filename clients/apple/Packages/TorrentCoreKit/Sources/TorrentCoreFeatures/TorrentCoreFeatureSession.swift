@@ -127,6 +127,8 @@ public final class TorrentCoreFeatureSession {
     /// The Service's lists of allowed values (UI-001 A-01), loaded once per connection. Native offers no built-in
     /// lists instead; on failure the snapshot keeps the error, and the views say so.
     public private(set) var allowedValues = TorrentCoreFeatureSnapshot<TorrentCoreAllowedValues>()
+    /// Set when the Service restarts, so its lists are loaded again in the same refresh (UI-001 slice 8).
+    private var allowedValuesNeedReload = false
     public private(set) var activeMutation: TorrentCoreOperation?
     public private(set) var context: TorrentCoreFeatureContext = .none
 
@@ -315,33 +317,6 @@ public final class TorrentCoreFeatureSession {
     }
 
     /// Loads the lists of allowed values for the active connection (UI-001 A-01).
-    public func refreshAllowedValues() async {
-        guard let requestedProfile = activeProfile else {
-            return
-        }
-        let requestedGeneration = generation
-        allowedValues.beginLoading()
-        do {
-            let serviceClient = try serviceClient(for: requestedProfile)
-            let values = try await serviceClient.allowedValues()
-            guard activeProfile?.id == requestedProfile.id,
-                  generation == requestedGeneration,
-                  !Task.isCancelled
-            else {
-                return
-            }
-            allowedValues.succeed(values, at: now())
-        } catch {
-            guard activeProfile?.id == requestedProfile.id,
-                  generation == requestedGeneration,
-                  !(error is CancellationError)
-            else {
-                return
-            }
-            allowedValues.fail(message: errorMessage(error))
-        }
-    }
-
     public func refreshHistoryFilterOptions() async {
         guard let requestedProfile = activeProfile else {
             return
@@ -842,6 +817,8 @@ public final class TorrentCoreFeatureSession {
         clientProfileID = nil
         health = nil
         resetFeatureSnapshots()
+        allowedValues.reset()
+        allowedValuesNeedReload = false
         activeMutation = nil
 
         if let profileID = preferences.activeProfileID {
@@ -866,7 +843,6 @@ public final class TorrentCoreFeatureSession {
         peers.reset()
         trackers.reset()
         runtimeSettings.reset()
-        allowedValues.reset()
     }
 
     private func ensureUniqueAddress(_ baseURL: URL, excluding profileID: UUID?) throws {
@@ -913,200 +889,28 @@ public final class TorrentCoreFeatureSession {
                 return
             }
 
-            switch context {
-            case .none:
+            try await refreshContext(
+                context,
+                serviceClient: serviceClient,
+                newlyLoadedHost: newlyLoadedHost,
+                profile: profile,
+                expectedGeneration: expectedGeneration
+            )
+            guard isCurrent(
+                profile: profile,
+                context: context,
+                expectedGeneration: expectedGeneration
+            ) else {
                 return
-            case .connection:
-                return
-            case .dashboard:
-                let status: TorrentCoreHostStatus
-                let lifecycle: TorrentCoreDashboardLifecycle
-                if let newlyLoadedHost {
-                    status = newlyLoadedHost
-                    lifecycle = try await serviceClient.dashboardLifecycle()
-                } else {
-                    async let statusRequest = serviceClient.hostStatus()
-                    async let lifecycleRequest = serviceClient.dashboardLifecycle()
-                    (status, lifecycle) = try await (statusRequest, lifecycleRequest)
-                }
-                guard isCurrent(
+            }
+            // A Service restart found by this refresh loads the new Service's lists before the refresh ends.
+            if allowedValues.value == nil || allowedValuesNeedReload {
+                try await loadAllowedValues(
+                    serviceClient,
                     profile: profile,
                     context: context,
                     expectedGeneration: expectedGeneration
-                ) else {
-                    return
-                }
-                let completedAt = now()
-                acceptHostStatus(status, for: context, at: completedAt)
-                dashboardLifecycle.succeed(lifecycle, at: completedAt)
-            case .torrents:
-                async let statusRequest = loadHostStatus(serviceClient, newlyLoadedHost: newlyLoadedHost)
-                async let summariesRequest = serviceClient.torrents()
-                let (status, summaries) = try await (statusRequest, summariesRequest)
-                guard isCurrent(
-                    profile: profile,
-                    context: context,
-                    expectedGeneration: expectedGeneration
-                ) else {
-                    return
-                }
-                let completedAt = now()
-                acceptHostStatus(status, for: context, at: completedAt)
-                torrents.succeed(summaries, at: completedAt)
-            case let .torrentDetail(torrentID):
-                let detail = try await serviceClient.torrent(id: torrentID)
-                guard isCurrent(
-                    profile: profile,
-                    context: context,
-                    expectedGeneration: expectedGeneration
-                ) else {
-                    return
-                }
-                torrentDetail.succeed(detail, at: now())
-            case let .torrentListAndDetail(torrentID):
-                async let statusRequest = loadHostStatus(serviceClient, newlyLoadedHost: newlyLoadedHost)
-                async let summariesRequest = serviceClient.torrents()
-                let (status, summaries) = try await (statusRequest, summariesRequest)
-                guard isCurrent(
-                    profile: profile,
-                    context: context,
-                    expectedGeneration: expectedGeneration
-                ) else {
-                    return
-                }
-                let completedAt = now()
-                acceptHostStatus(status, for: context, at: completedAt)
-                torrents.succeed(summaries, at: completedAt)
-
-                guard summaries.contains(where: { $0.torrentID == torrentID }) else {
-                    torrentDetail.reset()
-                    return
-                }
-
-                do {
-                    let detail = try await serviceClient.torrent(id: torrentID)
-                    guard isCurrent(
-                        profile: profile,
-                        context: context,
-                        expectedGeneration: expectedGeneration
-                    ) else {
-                        return
-                    }
-                    torrentDetail.succeed(detail, at: now())
-                } catch {
-                    guard isCurrent(
-                        profile: profile,
-                        context: context,
-                        expectedGeneration: expectedGeneration
-                    ),
-                          !(error is CancellationError)
-                    else {
-                        return
-                    }
-                    let message = errorMessage(error)
-                    torrentDetail.fail(message: message)
-                    if isConnectivityFailure(error) {
-                        connectionState = .offline(
-                            profileID: profile.id,
-                            attemptedAt: now(),
-                            message: message
-                        )
-                    }
-                }
-            case .addMagnet:
-                let availableCategories = try await serviceClient.categories()
-                guard isCurrent(
-                    profile: profile,
-                    context: context,
-                    expectedGeneration: expectedGeneration
-                ) else {
-                    return
-                }
-                categories.succeed(availableCategories, at: now())
-            case let .history(query, selectedTorrentID):
-                async let statusRequest = loadHostStatus(serviceClient, newlyLoadedHost: newlyLoadedHost)
-                async let historyRequest = serviceClient.history(query: query)
-                async let abandonedRequest = serviceClient.history(
-                    // No row limit, so the count always matches what Show Abandoned lists (UI-001 slice 6).
-                    query: .init(outcome: .abandoned)
                 )
-                let (status, historyValues, abandonedValues) = try await (
-                    statusRequest,
-                    historyRequest,
-                    abandonedRequest
-                )
-                guard isCurrent(
-                    profile: profile,
-                    context: context,
-                    expectedGeneration: expectedGeneration
-                ) else {
-                    return
-                }
-                let completedAt = now()
-                acceptHostStatus(status, for: context, at: completedAt)
-                history.succeed(historyValues, at: completedAt)
-                abandonedHistory.succeed(abandonedValues, at: completedAt)
-
-                if let selectedTorrentID {
-                    let detail = try await serviceClient.historyDetail(torrentID: selectedTorrentID)
-                    guard isCurrent(
-                        profile: profile,
-                        context: context,
-                        expectedGeneration: expectedGeneration
-                    ) else {
-                        return
-                    }
-                    historyDetail.succeed(detail, at: now())
-                } else {
-                    historyDetail.reset()
-                }
-            case let .logs(query):
-                let values = try await serviceClient.logs(query: query)
-                guard isCurrent(
-                    profile: profile,
-                    context: context,
-                    expectedGeneration: expectedGeneration
-                ) else {
-                    return
-                }
-                logs.succeed(values, at: now())
-            case let .peers(torrentID):
-                let values = try await serviceClient.peers(torrentID: torrentID)
-                guard isCurrent(
-                    profile: profile,
-                    context: context,
-                    expectedGeneration: expectedGeneration
-                ) else {
-                    return
-                }
-                peers.succeed(values, at: now())
-            case let .trackers(torrentID):
-                let values = try await serviceClient.trackers(torrentID: torrentID)
-                guard isCurrent(
-                    profile: profile,
-                    context: context,
-                    expectedGeneration: expectedGeneration
-                ) else {
-                    return
-                }
-                trackers.succeed(values, at: now())
-            case .serviceSettings:
-                async let settingsRequest = serviceClient.runtimeSettings()
-                async let categoriesRequest = serviceClient.categories()
-                let (settings, availableCategories) = try await (
-                    settingsRequest,
-                    categoriesRequest
-                )
-                guard isCurrent(
-                    profile: profile,
-                    context: context,
-                    expectedGeneration: expectedGeneration
-                ) else {
-                    return
-                }
-                let completedAt = now()
-                runtimeSettings.succeed(settings, at: completedAt)
-                categories.succeed(availableCategories, at: completedAt)
             }
         } catch {
             guard isCurrent(
@@ -1123,6 +927,233 @@ public final class TorrentCoreFeatureSession {
             if isConnectivityFailure(error) {
                 connectionState = .offline(profileID: profile.id, attemptedAt: now(), message: message)
             }
+        }
+    }
+
+    private func refreshContext(
+        _ context: TorrentCoreFeatureContext,
+        serviceClient: any TorrentCoreServiceClientProtocol,
+        newlyLoadedHost: TorrentCoreHostStatus?,
+        profile: TorrentCoreConnectionProfile,
+        expectedGeneration: Int?
+    ) async throws {
+        switch context {
+        case .none:
+            return
+        case .connection:
+            return
+        case .dashboard:
+            let status: TorrentCoreHostStatus
+            let lifecycle: TorrentCoreDashboardLifecycle
+            if let newlyLoadedHost {
+                status = newlyLoadedHost
+                lifecycle = try await serviceClient.dashboardLifecycle()
+            } else {
+                async let statusRequest = serviceClient.hostStatus()
+                async let lifecycleRequest = serviceClient.dashboardLifecycle()
+                (status, lifecycle) = try await (statusRequest, lifecycleRequest)
+            }
+            guard isCurrent(
+                profile: profile,
+                context: context,
+                expectedGeneration: expectedGeneration
+            ) else {
+                return
+            }
+            let completedAt = now()
+            acceptHostStatus(status, for: context, at: completedAt)
+            dashboardLifecycle.succeed(lifecycle, at: completedAt)
+        case .torrents:
+            async let statusRequest = loadHostStatus(serviceClient, newlyLoadedHost: newlyLoadedHost)
+            async let summariesRequest = serviceClient.torrents()
+            let (status, summaries) = try await (statusRequest, summariesRequest)
+            guard isCurrent(
+                profile: profile,
+                context: context,
+                expectedGeneration: expectedGeneration
+            ) else {
+                return
+            }
+            let completedAt = now()
+            acceptHostStatus(status, for: context, at: completedAt)
+            torrents.succeed(summaries, at: completedAt)
+        case let .torrentDetail(torrentID):
+            let detail = try await serviceClient.torrent(id: torrentID)
+            guard isCurrent(
+                profile: profile,
+                context: context,
+                expectedGeneration: expectedGeneration
+            ) else {
+                return
+            }
+            torrentDetail.succeed(detail, at: now())
+        case let .torrentListAndDetail(torrentID):
+            async let statusRequest = loadHostStatus(serviceClient, newlyLoadedHost: newlyLoadedHost)
+            async let summariesRequest = serviceClient.torrents()
+            let (status, summaries) = try await (statusRequest, summariesRequest)
+            guard isCurrent(
+                profile: profile,
+                context: context,
+                expectedGeneration: expectedGeneration
+            ) else {
+                return
+            }
+            let completedAt = now()
+            acceptHostStatus(status, for: context, at: completedAt)
+            torrents.succeed(summaries, at: completedAt)
+
+            guard summaries.contains(where: { $0.torrentID == torrentID }) else {
+                torrentDetail.reset()
+                return
+            }
+
+            do {
+                let detail = try await serviceClient.torrent(id: torrentID)
+                guard isCurrent(
+                    profile: profile,
+                    context: context,
+                    expectedGeneration: expectedGeneration
+                ) else {
+                    return
+                }
+                torrentDetail.succeed(detail, at: now())
+            } catch {
+                guard isCurrent(
+                    profile: profile,
+                    context: context,
+                    expectedGeneration: expectedGeneration
+                ),
+                      !(error is CancellationError)
+                else {
+                    return
+                }
+                let message = errorMessage(error)
+                torrentDetail.fail(message: message)
+                if isConnectivityFailure(error) {
+                    connectionState = .offline(
+                        profileID: profile.id,
+                        attemptedAt: now(),
+                        message: message
+                    )
+                }
+            }
+        case .addMagnet:
+            let availableCategories = try await serviceClient.categories()
+            guard isCurrent(
+                profile: profile,
+                context: context,
+                expectedGeneration: expectedGeneration
+            ) else {
+                return
+            }
+            categories.succeed(availableCategories, at: now())
+        case let .history(query, selectedTorrentID):
+            async let statusRequest = loadHostStatus(serviceClient, newlyLoadedHost: newlyLoadedHost)
+            async let historyRequest = serviceClient.history(query: query)
+            async let abandonedRequest = serviceClient.history(
+                // No row limit, so the count always matches what Show Abandoned lists (UI-001 slice 6).
+                query: .init(outcome: .abandoned)
+            )
+            let (status, historyValues, abandonedValues) = try await (
+                statusRequest,
+                historyRequest,
+                abandonedRequest
+            )
+            guard isCurrent(
+                profile: profile,
+                context: context,
+                expectedGeneration: expectedGeneration
+            ) else {
+                return
+            }
+            let completedAt = now()
+            acceptHostStatus(status, for: context, at: completedAt)
+            history.succeed(historyValues, at: completedAt)
+            abandonedHistory.succeed(abandonedValues, at: completedAt)
+
+            if let selectedTorrentID {
+                let detail = try await serviceClient.historyDetail(torrentID: selectedTorrentID)
+                guard isCurrent(
+                    profile: profile,
+                    context: context,
+                    expectedGeneration: expectedGeneration
+                ) else {
+                    return
+                }
+                historyDetail.succeed(detail, at: now())
+            } else {
+                historyDetail.reset()
+            }
+        case let .logs(query):
+            let values = try await serviceClient.logs(query: query)
+            guard isCurrent(
+                profile: profile,
+                context: context,
+                expectedGeneration: expectedGeneration
+            ) else {
+                return
+            }
+            logs.succeed(values, at: now())
+        case let .peers(torrentID):
+            let values = try await serviceClient.peers(torrentID: torrentID)
+            guard isCurrent(
+                profile: profile,
+                context: context,
+                expectedGeneration: expectedGeneration
+            ) else {
+                return
+            }
+            peers.succeed(values, at: now())
+        case let .trackers(torrentID):
+            let values = try await serviceClient.trackers(torrentID: torrentID)
+            guard isCurrent(
+                profile: profile,
+                context: context,
+                expectedGeneration: expectedGeneration
+            ) else {
+                return
+            }
+            trackers.succeed(values, at: now())
+        case .serviceSettings:
+            async let settingsRequest = serviceClient.runtimeSettings()
+            async let categoriesRequest = serviceClient.categories()
+            let (settings, availableCategories) = try await (
+                settingsRequest,
+                categoriesRequest
+            )
+            guard isCurrent(
+                profile: profile,
+                context: context,
+                expectedGeneration: expectedGeneration
+            ) else {
+                return
+            }
+            let completedAt = now()
+            runtimeSettings.succeed(settings, at: completedAt)
+            categories.succeed(availableCategories, at: completedAt)
+        }
+    }
+
+    private func loadAllowedValues(
+        _ serviceClient: any TorrentCoreServiceClientProtocol,
+        profile: TorrentCoreConnectionProfile,
+        context: TorrentCoreFeatureContext,
+        expectedGeneration: Int?
+    ) async throws {
+        allowedValues.beginLoading()
+        do {
+            let values = try await serviceClient.allowedValues()
+            guard isCurrent(profile: profile, context: context, expectedGeneration: expectedGeneration) else {
+                throw CancellationError()
+            }
+            allowedValues.succeed(values, at: now())
+            allowedValuesNeedReload = false
+        } catch let error as CancellationError {
+            throw error
+        } catch {
+            let reason = errorMessage(error)
+            allowedValues.fail(message: reason)
+            throw AllowedValuesLoadFailure(reason: reason, isConnectivityFailure: isConnectivityFailure(error))
         }
     }
 
@@ -1158,10 +1189,17 @@ public final class TorrentCoreFeatureSession {
 
         health = serviceHealth
         acceptHostStatus(loadedHost, for: context)
-        connectionState = .connected(profileID: profile.id, connectedAt: now())
-        if allowedValues.value == nil, allowedValues.phase != .loading {
-            await refreshAllowedValues()
+        // The lists are part of connecting (operator, 2026-12-06): without them the pickers cannot be used, so a
+        // failure is a failed connection and the next refresh tries again.
+        if allowedValues.value == nil || allowedValuesNeedReload {
+            try await loadAllowedValues(
+                serviceClient,
+                profile: profile,
+                context: context,
+                expectedGeneration: expectedGeneration
+            )
         }
+        connectionState = .connected(profileID: profile.id, connectedAt: now())
         return loadedHost
     }
 
@@ -1186,6 +1224,7 @@ public final class TorrentCoreFeatureSession {
             && previousInstanceID != status.serviceInstanceID
         if changedInstance {
             resetFeatureSnapshots()
+            allowedValuesNeedReload = true
             beginLoading(context)
         }
         hostStatus.succeed(status, at: completedAt ?? now())
@@ -1270,7 +1309,10 @@ public final class TorrentCoreFeatureSession {
     }
 
     private func isConnectivityFailure(_ error: any Error) -> Bool {
-        switch error {
+        if let failure = error as? AllowedValuesLoadFailure {
+            return failure.isConnectivityFailure
+        }
+        return switch error {
         case TorrentCoreClientError.offline,
              TorrentCoreClientError.timedOut,
              TorrentCoreClientError.transport,
@@ -1290,5 +1332,15 @@ public final class TorrentCoreFeatureSession {
             return description
         }
         return error.localizedDescription
+    }
+}
+
+/// The lists of allowed values could not be loaded (UI-001 slice 8, wording agreed 2026-12-06).
+struct AllowedValuesLoadFailure: LocalizedError {
+    let reason: String
+    let isConnectivityFailure: Bool
+
+    var errorDescription: String? {
+        "The lists of allowed values could not be loaded: \(reason)"
     }
 }

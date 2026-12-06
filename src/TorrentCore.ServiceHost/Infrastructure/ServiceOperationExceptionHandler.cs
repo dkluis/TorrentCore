@@ -36,6 +36,16 @@ public sealed class ServiceOperationExceptionHandler(IProblemDetailsService prob
             problemDetails.Extensions["target"] = serviceOperationException.Target;
         }
 
+        if (serviceOperationException.ExistingTorrentId is { } existingTorrentId)
+        {
+            problemDetails.Extensions["existingTorrentId"] = existingTorrentId;
+        }
+
+        if (serviceOperationException.ExistingTorrentState is { } existingTorrentState)
+        {
+            problemDetails.Extensions["existingTorrentState"] = existingTorrentState.ToString();
+        }
+
         return await problemDetailsService.TryWriteAsync(
             new ProblemDetailsContext
             {

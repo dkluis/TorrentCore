@@ -190,6 +190,11 @@ directly, with no host or database), the Pause states, every action reason, the 
 callback labels, and the VPN sentences. The package tests `allowedValuesReasonsAndLabelsComeFromTheService` and
 `allowedValuesLoadOncePerConnection` cover reading them; the Mac source test
 `nativeViewsTakeListsAndOperatorWordingFromTheService` refuses copies of the lists and sentences in the Mac views.
+`Refusals_GiveTheSameReasonAsTheFlag` covers the refusal sentences; `AddMagnet_ReturnsConflict_ForPersistedDuplicate`
+and `ClosedGate_PreservesMagnetCategoryAndDuplicateAcceptanceChecks` cover the duplicate reply naming the existing
+torrent. The package tests `allowedValuesThatFailToLoadFailTheConnectionUntilTheyLoad`,
+`allowedValuesThatCannotBeReachedMarkTheConnectionOffline`, and `allowedValuesReloadInTheSameRefreshWhenTheServiceRestarts`
+cover the lists as part of connecting; `removeRefusedByTheServiceShowsTheServiceMessage` covers Remove's `409`.
 
 The `TorrentCoreMac` scheme includes a unit target and a fixture-only UI target. Compile both without launching an app:
 

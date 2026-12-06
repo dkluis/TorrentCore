@@ -57,17 +57,17 @@ public sealed class SqliteTorrentStateStore(string databaseFilePath) : ITorrentS
         return Convert.ToInt32(count, CultureInfo.InvariantCulture);
     }
 
-    public async Task<bool> ExistsByInfoHashAsync(string infoHash, CancellationToken cancellationToken)
+    public async Task<Guid?> FindTorrentIdByInfoHashAsync(string infoHash, CancellationToken cancellationToken)
     {
         await EnsureInitializedAsync(cancellationToken);
 
         await using var connection = await SqliteConnectionFactory.OpenAsync(databaseFilePath, cancellationToken);
 
         var command = connection.CreateCommand();
-        command.CommandText = "SELECT EXISTS(SELECT 1 FROM torrents WHERE info_hash = $info_hash);";
+        command.CommandText = "SELECT torrent_id FROM torrents WHERE info_hash = $info_hash LIMIT 1;";
         command.Parameters.AddWithValue("$info_hash", infoHash);
-        var exists = await command.ExecuteScalarAsync(cancellationToken);
-        return Convert.ToInt32(exists, CultureInfo.InvariantCulture) == 1;
+        var torrentId = await command.ExecuteScalarAsync(cancellationToken);
+        return torrentId is string text ? Guid.Parse(text) : null;
     }
 
     public async Task<IReadOnlyList<TorrentSnapshot>> ListAsync(CancellationToken cancellationToken)

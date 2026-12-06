@@ -182,6 +182,7 @@ public sealed class TorrentsController(ITorrentApplicationService torrentApplica
     [HttpPost("{torrentId:guid}/remove")]
     [ProducesResponseType(StatusCodes.Status200OK,       Type = typeof(TorrentActionResultDto))]
     [ProducesResponseType(StatusCodes.Status404NotFound, Type = typeof(ServiceProblemDetailsDto))]
+    [ProducesResponseType(StatusCodes.Status409Conflict, Type = typeof(ServiceProblemDetailsDto))]
     [ProducesResponseType(StatusCodes.Status503ServiceUnavailable, Type = typeof(ServiceProblemDetailsDto))]
     public async Task<ActionResult<TorrentActionResultDto>> Remove(Guid torrentId,
         [FromBody] RemoveTorrentRequest?                                request, CancellationToken cancellationToken)

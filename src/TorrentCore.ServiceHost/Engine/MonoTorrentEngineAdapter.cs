@@ -522,12 +522,10 @@ public sealed class MonoTorrentEngineAdapter(ITorrentStateStore torrentStateStor
         var magnet = ParseMagnet(request.MagnetUri);
         var infoHash = magnet.InfoHashes.V1OrV2.ToHex().ToUpperInvariant();
         if (payloadRejections is not null) { await payloadRejections.EnsureAdmissionAllowedAsync(infoHash, cancellationToken); }
-        if (await torrentStateStore.ExistsByInfoHashAsync(infoHash, cancellationToken))
+        if (await torrentStateStore.FindTorrentIdByInfoHashAsync(infoHash, cancellationToken) is { } existingTorrentId)
         {
-            throw new ServiceOperationException(
-                "duplicate_magnet", "A torrent with the same info hash already exists on this host.",
-                StatusCodes.Status409Conflict, nameof(request.MagnetUri)
-            );
+            var existing = await torrentStateStore.GetAsync(existingTorrentId, cancellationToken);
+            throw ServiceOperationException.DuplicateMagnet(existingTorrentId, existing?.State);
         }
 
         using var executionLease = executionGate.TryAcquire();
@@ -757,7 +755,7 @@ public sealed class MonoTorrentEngineAdapter(ITorrentStateStore torrentStateStor
         if (!CanPause(snapshot.State))
         {
             throw new ServiceOperationException(
-                "invalid_state", $"Torrent '{snapshot.Name}' cannot be paused while in state '{snapshot.State}'.",
+                "invalid_state", TorrentActionAvailability.RefusalReason(snapshot, "pause"),
                 StatusCodes.Status409Conflict, nameof(torrentId)
             );
         }
@@ -798,7 +796,7 @@ public sealed class MonoTorrentEngineAdapter(ITorrentStateStore torrentStateStor
         if (!CanResume(snapshot.State))
         {
             throw new ServiceOperationException(
-                "invalid_state", $"Torrent '{snapshot.Name}' cannot be resumed while in state '{snapshot.State}'.",
+                "invalid_state", TorrentActionAvailability.RefusalReason(snapshot, "resume"),
                 StatusCodes.Status409Conflict, nameof(torrentId)
             );
         }
@@ -947,8 +945,8 @@ public sealed class MonoTorrentEngineAdapter(ITorrentStateStore torrentStateStor
     }
 
     private static ServiceOperationException InvalidQueueState(TorrentSnapshot snapshot, string action)
-        => new("invalid_state", $"Torrent '{snapshot.Name}' cannot perform '{action}' while in state " +
-            $"'{snapshot.State}' with its current queue status.", StatusCodes.Status409Conflict, "torrentId");
+        => new("invalid_state", TorrentActionAvailability.RefusalReason(snapshot, action),
+            StatusCodes.Status409Conflict, "torrentId");
 
     private static TorrentActionResultDto CreateQueueActionResult(TorrentSnapshot snapshot, string action,
         DateTimeOffset processedAtUtc) => new()
@@ -976,7 +974,7 @@ public sealed class MonoTorrentEngineAdapter(ITorrentStateStore torrentStateStor
         {
             throw new ServiceOperationException(
                 "invalid_state",
-                $"Torrent '{snapshot.Name}' cannot refresh metadata while in state '{snapshot.State}'.",
+                TorrentActionAvailability.RefusalReason(snapshot, "refresh_metadata"),
                 StatusCodes.Status409Conflict, nameof(torrentId)
             );
         }
@@ -1015,7 +1013,7 @@ public sealed class MonoTorrentEngineAdapter(ITorrentStateStore torrentStateStor
         if (!CanRefreshMetadata(snapshot.State))
         {
             throw new ServiceOperationException(
-                "invalid_state", $"Torrent '{snapshot.Name}' cannot reset metadata while in state '{snapshot.State}'.",
+                "invalid_state", TorrentActionAvailability.RefusalReason(snapshot, "reset_metadata_session"),
                 StatusCodes.Status409Conflict, nameof(torrentId)
             );
         }
@@ -1075,7 +1073,7 @@ public sealed class MonoTorrentEngineAdapter(ITorrentStateStore torrentStateStor
         {
             throw new ServiceOperationException(
                 "invalid_callback_state",
-                $"Completion callback for torrent '{snapshot.Name}' cannot be retried while in state '{snapshot.CompletionCallbackState?.ToString() ?? "None"}'.",
+                TorrentActionAvailability.RefusalReason(snapshot, "retry_completion_callback"),
                 StatusCodes.Status409Conflict, nameof(torrentId)
             );
         }
@@ -1733,7 +1731,7 @@ public sealed class MonoTorrentEngineAdapter(ITorrentStateStore torrentStateStor
 
         throw new ServiceOperationException(
             "metadata_reset_in_progress",
-            $"Torrent '{torrentId}' is currently recreating its metadata discovery session.",
+            TorrentActionAvailability.AutomaticMetadataResetRunning,
             StatusCodes.Status409Conflict,
             nameof(torrentId));
     }

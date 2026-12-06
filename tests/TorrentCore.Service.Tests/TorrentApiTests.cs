@@ -4320,11 +4320,13 @@ public sealed class TorrentApiTests
         var downloadPath = Path.Combine(rootPath, "downloads");
         var storagePath = Path.Combine(rootPath, "storage");
 
+        Guid firstTorrentId;
         await using (var factory = CreateFactory(downloadPath: downloadPath, storagePath: storagePath))
         {
             using var httpClient = factory.CreateClient();
             var firstResponse = await AddMagnetAsync(httpClient, "FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF", "First Torrent");
             firstResponse.EnsureSuccessStatusCode();
+            firstTorrentId = (await firstResponse.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("torrentId").GetGuid();
         }
 
         await using (var factory = CreateFactory(downloadPath: downloadPath, storagePath: storagePath))
@@ -4335,6 +4337,9 @@ public sealed class TorrentApiTests
 
             Assert.Equal(HttpStatusCode.Conflict, duplicateResponse.StatusCode);
             Assert.Equal("duplicate_magnet", error.GetProperty("code").GetString());
+            // The reply names the torrent already on the host and its state (UI-001 slice 8).
+            Assert.Equal(firstTorrentId, error.GetProperty("existingTorrentId").GetGuid());
+            Assert.False(string.IsNullOrWhiteSpace(error.GetProperty("existingTorrentState").GetString()));
         }
     }
 

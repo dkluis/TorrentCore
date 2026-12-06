@@ -26,7 +26,8 @@ internal sealed record TorrentActionAvailabilitySet(
 
 /// <summary>
 /// The rules for each torrent action and the operator reasons when an action is unavailable (UI-001 A-02, wording
-/// agreed 2026-12-06). Both engine adapters use these rules for their flags and for refusing an action.
+/// agreed 2026-12-06). Both engine adapters use these rules for their flags and for refusing an action; a refusal
+/// carries the same sentence as the flag (operator, 2026-12-06), so Native, WebUI2, and TVMaze show one reason.
 /// </summary>
 internal static class TorrentActionAvailability
 {
@@ -97,10 +98,33 @@ internal static class TorrentActionAvailability
             RetryCompletionCallback: CanRetryCompletionCallback(snapshot.CompletionCallbackState)
                 ? TorrentActionAvailabilityItem.Available
                 : TorrentActionAvailabilityItem.Unavailable(RetryCompletionCallbackReason),
-            Remove: CanRemove(snapshot.State)
-                ? TorrentActionAvailabilityItem.Available
-                : TorrentActionAvailabilityItem.Unavailable(RemoveReason)
+            // The Service refuses Remove too while an automatic metadata reset runs (operator, 2026-12-06).
+            Remove: StateRule(CanRemove(snapshot.State), RemoveReason, automaticMetadataResetRunning)
         );
+    }
+
+    /// <summary>
+    /// The reason a refusal of <paramref name="action"/> gives: the flag's reason for the torrent as it is, or the
+    /// action's state reason when the torrent changed between the check and the change.
+    /// </summary>
+    public static string RefusalReason(TorrentSnapshot snapshot, string action)
+    {
+        var actions = For(snapshot, automaticMetadataResetRunning: false);
+        var (item, stateReason) = action switch
+        {
+            "pause"                     => (actions.Pause, PauseReason),
+            "resume"                    => (actions.Resume, ResumeReason),
+            "make_next"                 => (actions.MakeNext, MakeNextReason),
+            "hold"                      => (actions.Hold, HoldReason),
+            "release_hold"              => (actions.ReleaseHold, ReleaseHoldReason),
+            "resume_next"               => (actions.ResumeNext, ResumeNextReason),
+            "resume_on_hold"            => (actions.ResumeOnHold, ResumeOnHoldReason),
+            "refresh_metadata"          => (actions.RefreshMetadata, RefreshMetadataReason),
+            "reset_metadata_session"    => (actions.ResetMetadataSession, ResetMetadataSessionReason),
+            "retry_completion_callback" => (actions.RetryCompletionCallback, RetryCompletionCallbackReason),
+            _ => throw new ArgumentOutOfRangeException(nameof(action), action, "Unknown torrent action."),
+        };
+        return item.UnavailableReason ?? stateReason;
     }
 
     // The state reason comes first; a state that allows the action is still refused while an automatic metadata

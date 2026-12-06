@@ -493,6 +493,11 @@ public struct TorrentCoreClient: Sendable {
                 throw TorrentCoreClientError.service(
                     TorrentCoreServiceProblem(try response.body.applicationProblemJson)
                 )
+            case let .conflict(response):
+                // Refused, for example while an automatic metadata reset runs (UI-001 slice 8).
+                throw TorrentCoreClientError.service(
+                    TorrentCoreServiceProblem(try response.body.applicationProblemJson)
+                )
             case let .serviceUnavailable(response):
                 throw TorrentCoreClientError.service(
                     TorrentCoreServiceProblem(try response.body.applicationProblemJson)

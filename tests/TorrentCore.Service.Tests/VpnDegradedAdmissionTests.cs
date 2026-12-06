@@ -89,9 +89,17 @@ public sealed class VpnDegradedAdmissionTests
 
             using var acceptedResponse = await AddMagnetAsync(client, TestInfoHash, "Accepted Once");
             Assert.Equal(HttpStatusCode.Created, acceptedResponse.StatusCode);
+            var accepted = await acceptedResponse.Content.ReadFromJsonAsync<JsonElement>();
 
             using var duplicateResponse = await AddMagnetAsync(client, TestInfoHash, "Duplicate");
-            await AssertProblemCodeAsync(duplicateResponse, HttpStatusCode.Conflict, "duplicate_magnet");
+            Assert.Equal(HttpStatusCode.Conflict, duplicateResponse.StatusCode);
+            var duplicate = await duplicateResponse.Content.ReadFromJsonAsync<JsonElement>();
+            Assert.Equal("duplicate_magnet", duplicate.GetProperty("code").GetString());
+            // The reply names the torrent already on the host (UI-001 slice 8).
+            Assert.Equal(
+                accepted.GetProperty("torrentId").GetGuid(),
+                duplicate.GetProperty("existingTorrentId").GetGuid());
+            Assert.Equal(accepted.GetProperty("state").GetString(), duplicate.GetProperty("existingTorrentState").GetString());
 
             var defaultDownloadPath = Path.Combine(rootPath, "downloads");
             Directory.Delete(defaultDownloadPath, recursive: true);
