@@ -277,6 +277,8 @@ public struct TorrentCorePeer: Codable, Hashable, Sendable, Identifiable {
 }
 
 public struct TorrentCoreTracker: Codable, Hashable, Sendable, Identifiable {
+    /// The tracker's host and port only; the Service never sends its path or query (a passkey can be there).
+    public var address: String?
     public var canAnnounce: Bool?
     public var canScrape: Bool
     public var failureMessage: String?

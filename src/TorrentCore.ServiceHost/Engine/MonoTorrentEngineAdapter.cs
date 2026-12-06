@@ -449,7 +449,7 @@ public sealed class MonoTorrentEngineAdapter(ITorrentStateStore torrentStateStor
               .Select(
                    peer => new TorrentPeerDto
                    {
-                       Endpoint = peer.Uri.ToString(),
+                       Endpoint = FormatPeerEndpoint(peer.Uri),
                        Client = peer.ClientApp.ToString(),
                        Direction = peer.ConnectionDirection.ToString(),
                        IsConnected = peer.IsConnected,
@@ -498,9 +498,10 @@ public sealed class MonoTorrentEngineAdapter(ITorrentStateStore torrentStateStor
                         Status = tracker.Status.ToString(),
                         CanAnnounce = concreteTracker?.CanAnnounce,
                         CanScrape = tracker.CanScrape,
-                        TimeSinceLastAnnounceSeconds = (long) Math.Max(0, tier.TimeSinceLastAnnounce.TotalSeconds),
+                        Address = FormatTrackerAddress(tracker.Uri),
+                        TimeSinceLastAnnounceSeconds = SecondsSinceOrNever(tier.TimeSinceLastAnnounce),
                         LastAnnounceSucceeded = tier.LastAnnounceSucceeded,
-                        TimeSinceLastScrapeSeconds = (long) Math.Max(0, tier.TimeSinceLastScrape.TotalSeconds),
+                        TimeSinceLastScrapeSeconds = SecondsSinceOrNever(tier.TimeSinceLastScrape),
                         LastScrapeSucceeded = tier.LastScrapeSucceeded,
                         FailureMessage = string.IsNullOrWhiteSpace(tracker.FailureMessage) ? null : tracker.FailureMessage,
                         WarningMessage = string.IsNullOrWhiteSpace(tracker.WarningMessage) ? null : tracker.WarningMessage,
@@ -4116,33 +4117,71 @@ public sealed class MonoTorrentEngineAdapter(ITorrentStateStore torrentStateStor
         {
             var manager = managers.FirstOrDefault(entry => entry.Key == summary.TorrentId).Value;
             await activityLogService.TryWriteActivityLogAsync(
-                new ActivityLogWriteRequest
-                {
-                    Level = ActivityLogLevel.Information,
-                    Category = "runtime",
-                    EventType = "runtime.connection.activity_summary",
-                    Message = $"Connection activity summary for torrent '{manager?.Name ?? summary.TorrentId.ToString()}'.",
-                    ServiceInstanceId = serviceInstanceContext.ServiceInstanceId,
-                    DetailsJson = JsonSerializer.Serialize(
-                        new
-                        {
-                            summary.TorrentId,
-                            TorrentName = manager?.Name,
-                            summary.WindowStartedAtUtc,
-                            summary.WindowEndedAtUtc,
-                            WindowSeconds = (summary.WindowEndedAtUtc - summary.WindowStartedAtUtc).TotalSeconds,
-                            summary.PeersFoundEvents,
-                            summary.NewPeersFound,
-                            summary.PeerConnectedEvents,
-                            summary.PeerDisconnectedEvents,
-                            summary.ConnectionFailureEvents,
-                            summary.ConnectionFailuresByReason,
-                        }
-                    ),
-                },
+                CreateConnectionActivitySummaryLogRequest(
+                    summary,
+                    manager?.Name,
+                    serviceInstanceContext.ServiceInstanceId
+                ),
                 cancellationToken
             );
         }
+    }
+
+    internal static ActivityLogWriteRequest CreateConnectionActivitySummaryLogRequest(
+        ConnectionActivitySummary summary,
+        string?                   torrentName,
+        Guid                      serviceInstanceId)
+    {
+        return new ActivityLogWriteRequest
+        {
+            Level = ActivityLogLevel.Information,
+            Category = "runtime",
+            EventType = "runtime.connection.activity_summary",
+            Message = $"Connection activity summary for torrent '{torrentName ?? summary.TorrentId.ToString()}'.",
+            TorrentId = summary.TorrentId,
+            ServiceInstanceId = serviceInstanceId,
+            DetailsJson = JsonSerializer.Serialize(
+                new
+                {
+                    summary.TorrentId,
+                    TorrentName = torrentName,
+                    summary.WindowStartedAtUtc,
+                    summary.WindowEndedAtUtc,
+                    WindowSeconds = (summary.WindowEndedAtUtc - summary.WindowStartedAtUtc).TotalSeconds,
+                    summary.PeersFoundEvents,
+                    summary.NewPeersFound,
+                    summary.PeerConnectedEvents,
+                    summary.PeerDisconnectedEvents,
+                    summary.ConnectionFailureEvents,
+                    summary.ConnectionFailuresByReason,
+                }
+            ),
+        };
+    }
+
+    // The engine reports a peer as a URI such as "ipv4://1.2.3.4:42144/"; operators see "1.2.3.4:42144".
+    // Uri.Host keeps the brackets around an IPv6 address, so "[2001:db8::1]:42144" stays unambiguous.
+    internal static string FormatPeerEndpoint(Uri peerUri)
+    {
+        return peerUri.Port < 0 ? peerUri.Host : $"{peerUri.Host}:{peerUri.Port}";
+    }
+
+    // Only the host and port are sent: a tracker's path and query can hold a private passkey.
+    // Uri.Authority leaves out user information and a port that is the scheme's default.
+    internal static string? FormatTrackerAddress(Uri? trackerUri)
+    {
+        if (trackerUri is null || !trackerUri.IsAbsoluteUri || string.IsNullOrEmpty(trackerUri.Host))
+        {
+            return null;
+        }
+
+        return trackerUri.Authority;
+    }
+
+    // The engine reports "never announced" or "never scraped" as TimeSpan.MaxValue; that is sent as no value.
+    internal static long? SecondsSinceOrNever(TimeSpan timeSince)
+    {
+        return timeSince == TimeSpan.MaxValue ? null : (long) Math.Max(0, timeSince.TotalSeconds);
     }
 
     private static long CalculateDownloadedBytes(long? totalBytes, double progressPercent, long existingDownloadedBytes)

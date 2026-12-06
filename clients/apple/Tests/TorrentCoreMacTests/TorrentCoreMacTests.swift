@@ -292,10 +292,12 @@ func trackerExportKeepsEveryReceivedFieldInStableOrder() throws {
     let row = TorrentCoreMacTrackersSheet.exportRow(tracker)
 
     #expect(row.count == TorrentCoreMacTrackersSheet.exportHeaders.count)
-    #expect(TorrentCoreMacTrackersSheet.exportHeaders.first == "Can Announce")
-    #expect(row.first == "Yes")
-    #expect(TorrentCoreMacTrackersSheet.exportHeaders[7] == "Tier Number")
-    #expect(row[7] == String(tracker.tierNumber))
+    #expect(TorrentCoreMacTrackersSheet.exportHeaders.first == "Address")
+    #expect(row.first == tracker.address)
+    #expect(TorrentCoreMacTrackersSheet.exportHeaders[1] == "Can Announce")
+    #expect(row[1] == "Yes")
+    #expect(TorrentCoreMacTrackersSheet.exportHeaders[8] == "Tier Number")
+    #expect(row[8] == String(tracker.tierNumber))
     #expect(TorrentCoreMacTrackersSheet.exportHeaders.last == "Warning Message")
     #expect(row.last == tracker.warningMessage)
 }

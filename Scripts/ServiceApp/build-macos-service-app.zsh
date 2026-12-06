@@ -40,8 +40,8 @@ dotnet publish "$REPO_ROOT/src/TorrentCore.ServiceHost/TorrentCore.Service.cspro
 "$SCRIPT_DIR/package-macos-service-app.zsh" \
     --publish-root "$PUBLISH_ROOT" \
     --output-bundle "$OUTPUT_BUNDLE" \
-    --version 1.2.0 \
-    --build-number 19 \
+    --version 1.3.0 \
+    --build-number 20 \
     --git-sha "$GIT_SHA" \
     --built-at-utc "$BUILT_AT_UTC"
 

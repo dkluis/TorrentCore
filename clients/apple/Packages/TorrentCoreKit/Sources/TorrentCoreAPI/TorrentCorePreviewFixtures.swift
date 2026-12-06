@@ -452,6 +452,7 @@ public enum TorrentCorePreviewFixtures {
 
     public static let trackers = [
         TorrentCoreTracker(
+            address: "tracker.example.org:6969",
             canAnnounce: true,
             canScrape: true,
             failureMessage: nil,
@@ -466,6 +467,7 @@ public enum TorrentCorePreviewFixtures {
             warningMessage: nil
         ),
         TorrentCoreTracker(
+            address: "backup.example.net",
             canAnnounce: true,
             canScrape: false,
             failureMessage: nil,

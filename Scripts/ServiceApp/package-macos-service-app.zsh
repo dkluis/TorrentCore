@@ -9,8 +9,8 @@ ICON_SOURCE="$REPO_ROOT/clients/apple/Apps/TorrentCoreMac/Assets.xcassets/AppIco
 
 PUBLISH_ROOT=""
 OUTPUT_BUNDLE=""
-VERSION="1.2.0"
-BUILD_NUMBER="19"
+VERSION="1.3.0"
+BUILD_NUMBER="20"
 GIT_SHA=""
 BUILT_AT_UTC=""
 
@@ -20,7 +20,7 @@ fail() {
 }
 
 usage() {
-    print -r -- "Usage: package-macos-service-app.zsh --publish-root <dir> --output-bundle <TorrentCoreService.app> --git-sha <40-hex> --built-at-utc <ISO-8601> [--version 1.2.0] [--build-number 19]"
+    print -r -- "Usage: package-macos-service-app.zsh --publish-root <dir> --output-bundle <TorrentCoreService.app> --git-sha <40-hex> --built-at-utc <ISO-8601> [--version 1.3.0] [--build-number 20]"
 }
 
 while (( $# > 0 )); do

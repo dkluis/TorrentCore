@@ -231,21 +231,6 @@ xcodebuild \
   build
 ```
 
-Build the mobile target without requiring signing:
-
-```bash
-xcodebuild \
-  -project clients/apple/TorrentCoreApple.xcodeproj \
-  -scheme TorrentCoreMobile \
-  -configuration Debug \
-  -destination 'generic/platform=iOS Simulator' \
-  -skipPackagePluginValidation \
-  SYMROOT=/private/tmp/torrentcore-apple-mobile-products \
-  OBJROOT=/private/tmp/torrentcore-apple-mobile-intermediates \
-  CODE_SIGNING_ALLOWED=NO \
-  build
-```
-
 Compile the macOS app and both test targets without launching an app:
 
 ```bash

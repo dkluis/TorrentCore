@@ -131,6 +131,7 @@ extension TorrentCorePeer {
 
 extension TorrentCoreTracker {
     init(_ value: Components.Schemas.TorrentTrackerDto) {
+        address = value.address
         canAnnounce = value.canAnnounce
         canScrape = value.canScrape
         failureMessage = value.failureMessage

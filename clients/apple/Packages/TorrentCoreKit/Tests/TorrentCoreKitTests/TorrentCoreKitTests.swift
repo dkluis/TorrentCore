@@ -401,6 +401,29 @@ func historyAndLogDateRangesGoToTheSecondWithNoRowLimit() async throws {
 }
 
 @Test
+func trackersReadTheAddressAndNeverAsNoValue() async throws {
+    let recorder = RequestRecorder()
+    let transport = FixtureTransport(recorder: recorder)
+    let client = try TorrentCoreClient(
+        baseURL: #require(URL(string: "http://torrentcore.test:7033")),
+        healthTransport: transport,
+        readTransport: transport,
+        mutationTransport: transport
+    )
+
+    let trackers = try await client.trackers(torrentID: #require(UUID(uuidString: FixturePayloads.torrentID)))
+
+    #expect(trackers.count == 2)
+    #expect(trackers[0].address == "tracker.example.org:6969")
+    #expect(trackers[0].timeSinceLastAnnounceSeconds == 94)
+    #expect(trackers[0].timeSinceLastScrapeSeconds == nil)
+    // An older Service sends no address; the tracker still reads.
+    #expect(trackers[1].address == nil)
+    #expect(trackers[1].timeSinceLastAnnounceSeconds == nil)
+    #expect(await recorder.entries.map(\.operationID) == ["Torrents_GetTrackers"])
+}
+
+@Test
 func filterOptionsUseDedicatedUnfilteredEndpoints() async throws {
     let recorder = RequestRecorder()
     let transport = FixtureTransport(recorder: recorder)
@@ -950,6 +973,8 @@ private enum FixturePayloads {
             (200, historyFilterOptions)
         case "Logs_GetFilterOptions":
             (200, activityLogFilterOptions)
+        case "Torrents_GetTrackers":
+            (200, trackers)
         case "Torrents_Add":
             (201, detail)
         case "Torrents_Pause":
@@ -962,6 +987,31 @@ private enum FixturePayloads {
             (500, "{}")
         }
     }
+
+    static let trackers = """
+    [
+      {
+        "tierNumber": 1,
+        "trackerNumber": 1,
+        "isActive": true,
+        "status": "Ok",
+        "canAnnounce": true,
+        "canScrape": true,
+        "address": "tracker.example.org:6969",
+        "timeSinceLastAnnounceSeconds": 94,
+        "lastAnnounceSucceeded": true,
+        "timeSinceLastScrapeSeconds": null,
+        "lastScrapeSucceeded": null
+      },
+      {
+        "tierNumber": 2,
+        "trackerNumber": 1,
+        "isActive": false,
+        "status": "NotContacted",
+        "canScrape": false
+      }
+    ]
+    """
 
     static let health = """
     {

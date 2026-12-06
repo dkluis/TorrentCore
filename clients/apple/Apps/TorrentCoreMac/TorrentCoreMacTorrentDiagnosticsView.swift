@@ -110,6 +110,7 @@ private struct TorrentCoreMacTrackerTableItem: Identifiable {
     var id: String { tracker.id }
     var tier: Int { tracker.tierNumber }
     var number: Int { tracker.trackerNumber }
+    var address: String { tracker.address ?? TorrentCoreDisplayFormatter.missing }
     var active: Int { tracker.isActive ? 1 : 0 }
     var status: String { tracker.status ?? TorrentCoreDisplayFormatter.missing }
     var canAnnounce: Int { Self.optionalBooleanSortValue(tracker.canAnnounce) }
@@ -135,7 +136,7 @@ private struct TorrentCoreMacTrackerTableItem: Identifiable {
 }
 
 enum TorrentCoreMacTrackerSortField: String, CaseIterable, Codable, Identifiable {
-    case tier, number, active, status, canAnnounce, canScrape
+    case tier, number, address, active, status, canAnnounce, canScrape
     case sinceAnnounce, announceSucceeded, sinceScrape, scrapeSucceeded
     case failure, warning
 
@@ -145,6 +146,7 @@ enum TorrentCoreMacTrackerSortField: String, CaseIterable, Codable, Identifiable
         switch self {
         case .tier: "Tier"
         case .number: "Tracker"
+        case .address: "Address"
         case .active: "Active"
         case .status: "Status"
         case .canAnnounce: "Announce"
@@ -167,6 +169,8 @@ enum TorrentCoreMacTrackerSortField: String, CaseIterable, Codable, Identifiable
             KeyPathComparator(\.tier, order: order)
         case .number:
             KeyPathComparator(\.number, order: order)
+        case .address:
+            KeyPathComparator(\.address, comparator: .localizedStandard, order: order)
         case .active:
             KeyPathComparator(\.active, order: order)
         case .status:
@@ -196,6 +200,7 @@ enum TorrentCoreMacTrackerSortField: String, CaseIterable, Codable, Identifiable
         switch keyPath {
         case \TorrentCoreMacTrackerTableItem.tier: .tier
         case \TorrentCoreMacTrackerTableItem.number: .number
+        case \TorrentCoreMacTrackerTableItem.address: .address
         case \TorrentCoreMacTrackerTableItem.active: .active
         case \TorrentCoreMacTrackerTableItem.status: .status
         case \TorrentCoreMacTrackerTableItem.canAnnounce: .canAnnounce
@@ -212,7 +217,7 @@ enum TorrentCoreMacTrackerSortField: String, CaseIterable, Codable, Identifiable
 }
 
 private enum TorrentCoreMacTrackerColumn: String, CaseIterable, Identifiable, TorrentCoreMacTableColumn {
-    case tier, number, active, status, canAnnounce, canScrape
+    case tier, number, address, active, status, canAnnounce, canScrape
     case sinceAnnounce, announceSucceeded, sinceScrape, scrapeSucceeded
     case failure, warning
 
@@ -222,7 +227,7 @@ private enum TorrentCoreMacTrackerColumn: String, CaseIterable, Identifiable, To
 
     var isDefaultVisible: Bool {
         switch self {
-        case .tier, .number, .active, .status, .canAnnounce, .canScrape:
+        case .tier, .number, .address, .active, .status, .canAnnounce, .canScrape:
             true
         case .sinceAnnounce, .announceSucceeded, .sinceScrape, .scrapeSucceeded,
              .failure, .warning:
@@ -685,6 +690,13 @@ struct TorrentCoreMacTrackersSheet: View {
             .disabledCustomizationBehavior(.visibility)
             .customizationID(TorrentCoreMacTrackerColumn.number.id)
 
+            TableColumn(columnTitle(.address), value: \.address, comparator: .localizedStandard) {
+                Text($0.address)
+            }
+            .width(min: TorrentCoreMacTableColumnSizing.minimumWidth, ideal: 220)
+            .defaultVisibility(.visible)
+            .customizationID(TorrentCoreMacTrackerColumn.address.id)
+
             TableColumn(columnTitle(.active), value: \.active) {
                 Text($0.tracker.isActive ? "Yes" : "No")
             }
@@ -727,14 +739,17 @@ struct TorrentCoreMacTrackersSheet: View {
             .defaultVisibility(.hidden)
             .customizationID(TorrentCoreMacTrackerColumn.announceSucceeded.id)
 
-            TableColumn(columnTitle(.sinceScrape), value: \.sinceScrape) {
-                Text(duration($0.tracker.timeSinceLastScrapeSeconds)).monospacedDigit()
-            }
-            .width(min: TorrentCoreMacTableColumnSizing.minimumWidth, ideal: 130)
-            .defaultVisibility(.hidden)
-            .customizationID(TorrentCoreMacTrackerColumn.sinceScrape.id)
-
             Group {
+                TableColumn(
+                    columnTitle(.sinceScrape),
+                    value: \TorrentCoreMacTrackerTableItem.sinceScrape
+                ) {
+                    Text(duration($0.tracker.timeSinceLastScrapeSeconds)).monospacedDigit()
+                }
+                .width(min: TorrentCoreMacTableColumnSizing.minimumWidth, ideal: 130)
+                .defaultVisibility(.hidden)
+                .customizationID(TorrentCoreMacTrackerColumn.sinceScrape.id)
+
                 TableColumn(
                     columnTitle(.scrapeSucceeded),
                     value: \TorrentCoreMacTrackerTableItem.scrapeSucceeded
@@ -911,6 +926,7 @@ struct TorrentCoreMacTrackersSheet: View {
     ]
 
     static let exportHeaders = [
+        "Address",
         "Can Announce",
         "Can Scrape",
         "Failure Message",
@@ -927,6 +943,7 @@ struct TorrentCoreMacTrackersSheet: View {
 
     static func exportRow(_ value: TorrentCoreTracker) -> [String] {
         [
+            value.address ?? "",
             exportBoolean(value.canAnnounce),
             value.canScrape ? "Yes" : "No",
             value.failureMessage ?? "",

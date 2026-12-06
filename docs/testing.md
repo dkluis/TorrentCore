@@ -180,6 +180,11 @@ asks for a row limit), `dateTimeBoundsIncludeTheWholeStatedSecondOrDay`, and
 `historyAndLogDateRangesGoToTheSecondWithNoRowLimit` covers the History `FromUtc`/`ToUtc` and Logs `take=0` requests;
 the Service tests cover both in `GetHistory_ReturnsNewestFirst_AndSupportsExplicitFilters` and
 `GetRecent_TakeZeroReturnsEveryMatchingRow_OtherTakesKeepTheirLimit`.
+Slice 7: `MonoTorrentEngineAdapterDiagnosticsFormattingTests` covers the Peers endpoint (`address:port`, IPv6 in
+brackets), the tracker address (host and port only, never a path, query, or user information), "never" sent as no
+value, and the connection activity summary log carrying its Torrent ID. The package test
+`trackersReadTheAddressAndNeverAsNoValue` reads the new tracker `address` and an older Service reply without it;
+`trackerExportKeepsEveryReceivedFieldInStableOrder` covers Address as the first export field.
 
 The `TorrentCoreMac` scheme includes a unit target and a fixture-only UI target. Compile both without launching an app:
 

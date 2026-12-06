@@ -8,6 +8,7 @@ public sealed class TorrentTrackerDto
     public required string  Status                       { get; init; }
     public          bool?   CanAnnounce                  { get; init; }
     public required bool    CanScrape                    { get; init; }
+    public          string? Address                      { get; init; }
     public          long?   TimeSinceLastAnnounceSeconds { get; init; }
     public          bool?   LastAnnounceSucceeded        { get; init; }
     public          long?   TimeSinceLastScrapeSeconds   { get; init; }

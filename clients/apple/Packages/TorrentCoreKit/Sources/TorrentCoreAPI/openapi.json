@@ -2274,6 +2274,10 @@
       "TorrentTrackerDto": {
         "additionalProperties": false,
         "properties": {
+          "address": {
+            "nullable": true,
+            "type": "string"
+          },
           "canAnnounce": {
             "nullable": true,
             "type": "boolean"
