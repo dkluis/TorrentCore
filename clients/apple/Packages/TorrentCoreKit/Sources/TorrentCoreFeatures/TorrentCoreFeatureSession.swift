@@ -995,7 +995,8 @@ public final class TorrentCoreFeatureSession {
                 async let statusRequest = loadHostStatus(serviceClient, newlyLoadedHost: newlyLoadedHost)
                 async let historyRequest = serviceClient.history(query: query)
                 async let abandonedRequest = serviceClient.history(
-                    query: .init(outcome: .abandoned, take: 500)
+                    // No row limit, so the count always matches what Show Abandoned lists (UI-001 slice 6).
+                    query: .init(outcome: .abandoned)
                 )
                 let (status, historyValues, abandonedValues) = try await (
                     statusRequest,

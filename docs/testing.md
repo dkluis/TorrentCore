@@ -173,6 +173,13 @@ half a kilobyte, `HH:mm:ss` durations, and stored codes shown as words.
 Slice 5 adds `refreshLivesInTheMainToolbarAndColumnsKeepTheSharedMinimum`: Refresh appears only in the main toolbar
 (sheets use the button-less ⌘R), the main toolbar is plain, never customisable, and every column minimum is
 `TorrentCoreMacTableColumnSizing.minimumWidth` (16 pt). The package test `tablePageSizesMatchTheBaseline` covers Rows.
+Slice 6 adds `filterBarsShareTheButtonsAndDateTimeFiltersAndLoadWithNoRowLimit` (Torrents, History, and Logs use
+`TorrentCoreMacFilterButtons`; no view filters as you type, has its own filter button or History/Logs date picker, or
+asks for a row limit), `dateTimeBoundsIncludeTheWholeStatedSecondOrDay`, and
+`tableFiltersSaveAndRestoreAndTorrentsKeepEarlierSavedChoices`. The package test
+`historyAndLogDateRangesGoToTheSecondWithNoRowLimit` covers the History `FromUtc`/`ToUtc` and Logs `take=0` requests;
+the Service tests cover both in `GetHistory_ReturnsNewestFirst_AndSupportsExplicitFilters` and
+`GetRecent_TakeZeroReturnsEveryMatchingRow_OtherTakesKeepTheirLimit`.
 
 The `TorrentCoreMac` scheme includes a unit target and a fixture-only UI target. Compile both without launching an app:
 

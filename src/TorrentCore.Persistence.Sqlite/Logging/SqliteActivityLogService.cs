@@ -100,6 +100,8 @@ public sealed class SqliteActivityLogService(string databaseFilePath, int maxEnt
     {
         await EnsureInitializedAsync(cancellationToken);
 
+        // 0 asks for every matching row; any other value keeps the previous lower bound of one row.
+        var returnsAllRows = query.Take == 0;
         var boundedTake = Math.Max(1, query.Take);
 
         await using var connection = await SqliteConnectionFactory.OpenAsync(databaseFilePath, cancellationToken);
@@ -177,10 +179,17 @@ public sealed class SqliteActivityLogService(string databaseFilePath, int maxEnt
 
         sql.AppendLine();
         sql.AppendLine("ORDER BY occurred_at_utc DESC, log_entry_id DESC");
-        sql.AppendLine("LIMIT $take;");
+        if (returnsAllRows)
+        {
+            sql.AppendLine(";");
+        }
+        else
+        {
+            sql.AppendLine("LIMIT $take;");
+            command.Parameters.AddWithValue("$take", boundedTake);
+        }
 
         command.CommandText = sql.ToString();
-        command.Parameters.AddWithValue("$take", boundedTake);
 
         var             results = new List<ActivityLogEntry>();
         await using var reader  = await command.ExecuteReaderAsync(cancellationToken);

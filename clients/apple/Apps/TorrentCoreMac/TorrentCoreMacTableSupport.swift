@@ -659,3 +659,291 @@ extension View {
         modifier(TorrentCoreMacToastModifier(notice: notice))
     }
 }
+
+// MARK: - Filters (UI-001 slice 6: B-09, B-13, B-08)
+
+/// Filters every table keeps across restarts (B-08), saved as one JSON value under the view's `Filters.v1` key.
+/// The shell holds the applied filters, so they also survive leaving the view and coming back.
+protocol TorrentCoreMacSavedFilters: Codable, Equatable {
+    static var storageKey: String { get }
+    /// The filters used when nothing has been saved yet.
+    static func unsaved(defaults: UserDefaults) -> Self
+}
+
+extension TorrentCoreMacSavedFilters {
+    static func saved(defaults: UserDefaults = .standard) -> Self {
+        guard let data = defaults.data(forKey: storageKey),
+              let value = try? JSONDecoder().decode(Self.self, from: data)
+        else {
+            return unsaved(defaults: defaults)
+        }
+        return value
+    }
+
+    func save(defaults: UserDefaults = .standard) {
+        guard let data = try? JSONEncoder().encode(self) else { return }
+        defaults.set(data, forKey: Self.storageKey)
+    }
+}
+
+/// From and To as TVMaze keeps them (D-25, NUI-013): the date as `yyyy-MM-dd` and the time as `HH:mm:ss`, each kept
+/// exactly as entered. An empty date is "Any"; an empty time is the bound's whole-day default.
+struct TorrentCoreMacDateTimeRange: Codable, Equatable, Sendable {
+    var fromDate = ""
+    var fromTime = ""
+    var toDate = ""
+    var toTime = ""
+
+    /// Today from `00:00:00` to `23:59:59`: the default History and Logs range (TUI-030).
+    static func today(_ now: Date = Date(), calendar: Calendar = .current) -> Self {
+        let day = TorrentCoreMacDateTimeStorage.dateValue(now, calendar: calendar)
+        return .init(fromDate: day, toDate: day)
+    }
+
+    var isAny: Bool { fromDate.isEmpty && toDate.isEmpty }
+
+    func fromBound(calendar: Calendar = .current) -> Date? {
+        TorrentCoreMacDateTimeStorage.bound(date: fromDate, time: fromTime, isUpperBound: false, calendar: calendar)
+    }
+
+    func toBound(calendar: Calendar = .current) -> Date? {
+        TorrentCoreMacDateTimeStorage.bound(date: toDate, time: toTime, isUpperBound: true, calendar: calendar)
+    }
+}
+
+enum TorrentCoreMacDateTimeStorage {
+    static func dateValue(_ date: Date, calendar: Calendar = .current) -> String {
+        let parts = calendar.dateComponents([.year, .month, .day], from: date)
+        guard let year = parts.year, let month = parts.month, let day = parts.day else { return "" }
+        return String(format: "%04d-%02d-%02d", year, month, day)
+    }
+
+    static func date(fromValue value: String, calendar: Calendar = .current) -> Date? {
+        let parts = value.split(separator: "-", omittingEmptySubsequences: false)
+        guard parts.count == 3,
+              let year = Int(parts[0]),
+              let month = Int(parts[1]),
+              let day = Int(parts[2])
+        else { return nil }
+        return calendar.date(from: DateComponents(year: year, month: month, day: day))
+    }
+
+    static func timeValue(_ date: Date, calendar: Calendar = .current) -> String {
+        let parts = calendar.dateComponents([.hour, .minute, .second], from: date)
+        guard let hour = parts.hour, let minute = parts.minute, let second = parts.second else { return "" }
+        return String(format: "%02d:%02d:%02d", hour, minute, second)
+    }
+
+    static func timeComponents(fromValue value: String) -> DateComponents? {
+        let parts = value.split(separator: ":", omittingEmptySubsequences: false)
+        guard parts.count == 3,
+              let hour = Int(parts[0]), (0...23).contains(hour),
+              let minute = Int(parts[1]), (0...59).contains(minute),
+              let second = Int(parts[2]), (0...59).contains(second)
+        else { return nil }
+        return DateComponents(hour: hour, minute: minute, second: second)
+    }
+
+    /// The time field's value: the saved time on today's date, which only its hour, minute, and second are read from.
+    static func pickerDate(fromValue value: String, calendar: Calendar = .current) -> Date? {
+        guard let time = timeComponents(fromValue: value),
+              let hour = time.hour, let minute = time.minute, let second = time.second
+        else { return nil }
+        return calendar.date(bySettingHour: hour, minute: minute, second: second, of: Date())
+    }
+
+    /// The instant a bound applies. A To bound includes the whole stated second, and without a time the whole day,
+    /// as TVMaze's `timestampBound` does.
+    static func bound(date: String, time: String, isUpperBound: Bool, calendar: Calendar = .current) -> Date? {
+        guard let day = self.date(fromValue: date, calendar: calendar) else { return nil }
+        let dayStart = calendar.startOfDay(for: day)
+        guard !time.isEmpty else {
+            guard isUpperBound else { return dayStart }
+            return calendar.date(byAdding: .day, value: 1, to: dayStart)?.addingTimeInterval(-0.001)
+        }
+        guard let parts = timeComponents(fromValue: time),
+              let hour = parts.hour, let minute = parts.minute, let second = parts.second,
+              let start = calendar.date(bySettingHour: hour, minute: minute, second: second, of: dayStart)
+        else { return nil }
+        guard isUpperBound else { return start }
+        return calendar.date(byAdding: .second, value: 1, to: start)?.addingTimeInterval(-0.001)
+    }
+}
+
+/// Search · Clear Filters · Reset Filters, right after the last filter field on every table (B-09), as TVMaze's
+/// `TVMazeMacFilterButtons`. Return runs Search, as it did on History and Logs.
+struct TorrentCoreMacFilterButtons: View {
+    var canSearch = true
+    let accessibilityPrefix: String
+    let search: () -> Void
+    let clear: () -> Void
+    let reset: () -> Void
+
+    var body: some View {
+        Button("Search", action: search)
+            .buttonStyle(.borderedProminent)
+            .keyboardShortcut(.return, modifiers: [])
+            .disabled(!canSearch)
+            .accessibilityIdentifier("\(accessibilityPrefix).search")
+        Button("Clear Filters", action: clear)
+            .help("Remove the optional filters.")
+            .accessibilityIdentifier("\(accessibilityPrefix).clearFilters")
+        Button("Reset Filters", action: reset)
+            .help("Restore the default filters.")
+            .accessibilityIdentifier("\(accessibilityPrefix).resetFilters")
+    }
+}
+
+/// One date-time filter per bound (B-13, TUI-001), as TVMaze's `TVMazeMacDateTimeFilter`: a button showing
+/// `yyyy-MM-dd HH:mm:ss` that opens a calendar and a time field to the second. With no time chosen the bound's
+/// default shows in grey — From `00:00:00`, To `23:59:59`; with no date it shows "Any".
+struct TorrentCoreMacDateTimeFilter: View {
+    enum Bound {
+        case from
+        case to
+
+        var defaultTime: String { self == .from ? "00:00:00" : "23:59:59" }
+    }
+
+    @Binding var date: String
+    @Binding var time: String
+    let bound: Bound
+    let accessibilityLabel: String
+    @State private var isPresented = false
+
+    private var selectedDate: Date? { TorrentCoreMacDateTimeStorage.date(fromValue: date) }
+    private var timeText: String { time.isEmpty ? bound.defaultTime : time }
+
+    private var summary: String {
+        selectedDate == nil ? "Any" : "\(date) \(timeText)"
+    }
+
+    var body: some View {
+        Button { isPresented.toggle() } label: {
+            HStack(spacing: 6) {
+                if selectedDate != nil {
+                    Text(date)
+                    Text(timeText).foregroundStyle(time.isEmpty ? .secondary : .primary)
+                } else {
+                    Text("Any").foregroundStyle(.secondary)
+                }
+                Image(systemName: "calendar.badge.clock").foregroundStyle(.secondary)
+            }
+            .monospacedDigit()
+            .frame(minWidth: 168, alignment: .leading)
+        }
+        .buttonStyle(.bordered)
+        .help(bound == .from
+              ? "Filter from this date and time (to the second). Without a time, the whole day from 00:00:00 is included."
+              : "Filter up to this date and time (to the second). Without a time, the whole day up to 23:59:59 is included.")
+        .popover(isPresented: $isPresented, arrowEdge: .top) {
+            VStack(alignment: .leading, spacing: 12) {
+                DatePicker(
+                    "Date",
+                    selection: Binding(
+                        get: { selectedDate ?? Date() },
+                        set: { date = TorrentCoreMacDateTimeStorage.dateValue($0) }
+                    ),
+                    displayedComponents: .date
+                )
+                .datePickerStyle(.graphical)
+                .labelsHidden()
+
+                HStack(spacing: 8) {
+                    Toggle("Time", isOn: Binding(
+                        get: { !time.isEmpty },
+                        set: { time = $0 ? bound.defaultTime : "" }
+                    ))
+                    .disabled(date.isEmpty)
+                    TorrentCoreMacSecondsTimePicker(
+                        date: Binding(
+                            get: { TorrentCoreMacDateTimeStorage.pickerDate(fromValue: time) ?? Date() },
+                            set: { time = TorrentCoreMacDateTimeStorage.timeValue($0) }
+                        )
+                    )
+                    .disabled(time.isEmpty)
+                    if time.isEmpty {
+                        Text("Whole day (\(bound.defaultTime))")
+                            .torrentCoreFont(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                }
+
+                HStack {
+                    Button("Today") {
+                        date = TorrentCoreMacDateTimeStorage.dateValue(Date())
+                    }
+                    Spacer()
+                    Button("Clear") {
+                        date = ""
+                        time = ""
+                        isPresented = false
+                    }
+                    Button("Done") { isPresented = false }
+                        .keyboardShortcut(.defaultAction)
+                }
+            }
+            .padding(14)
+            .frame(width: 300)
+        }
+        .onChange(of: date) { _, value in if value.isEmpty { time = "" } }
+        .accessibilityLabel(accessibilityLabel)
+        .accessibilityValue(summary)
+    }
+}
+
+/// A 24-hour hour-minute-second time field. SwiftUI's DatePicker cannot show seconds on macOS, so this wraps the
+/// AppKit picker (text field with stepper) it is built on, as TVMaze does.
+private struct TorrentCoreMacSecondsTimePicker: NSViewRepresentable {
+    @Binding var date: Date
+    @Environment(\.isEnabled) private var isEnabled
+
+    func makeNSView(context: Context) -> NSDatePicker {
+        let picker = NSDatePicker()
+        picker.datePickerStyle = .textFieldAndStepper
+        picker.datePickerElements = .hourMinuteSecond
+        picker.locale = Locale(identifier: "en_GB")
+        picker.isBezeled = true
+        picker.target = context.coordinator
+        picker.action = #selector(Coordinator.changed(_:))
+        picker.dateValue = date
+        return picker
+    }
+
+    func updateNSView(_ picker: NSDatePicker, context: Context) {
+        context.coordinator.parent = self
+        if picker.dateValue != date { picker.dateValue = date }
+        picker.isEnabled = isEnabled
+    }
+
+    func makeCoordinator() -> Coordinator { Coordinator(parent: self) }
+
+    @MainActor
+    final class Coordinator: NSObject {
+        var parent: TorrentCoreMacSecondsTimePicker
+
+        init(parent: TorrentCoreMacSecondsTimePicker) { self.parent = parent }
+
+        @objc func changed(_ sender: NSDatePicker) {
+            parent.date = sender.dateValue
+        }
+    }
+}
+
+/// One filter field with its label above it (B-09), as the Logs filter bar already had.
+struct TorrentCoreMacFilterField<Content: View>: View {
+    let title: String
+    var help: TorrentCoreHelpContent?
+    @ViewBuilder let content: Content
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 3) {
+            if let help {
+                TorrentCoreMacHelpLabel(title, content: help)
+            } else {
+                Text(title)
+            }
+            content
+        }
+    }
+}

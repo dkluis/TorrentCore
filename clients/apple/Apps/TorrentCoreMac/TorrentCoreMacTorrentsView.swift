@@ -315,14 +315,28 @@ private extension TorrentCoreTorrentListItem {
     var downloadYieldedSortValue: Int { summary.isDownloadYielded ? 1 : 0 }
 }
 
+/// Torrents' filters (UI-001 slice 6). The shell holds the applied filters; Search copies the edited fields into them,
+/// as on every other table (operator). They filter the loaded list in the app.
+struct TorrentCoreMacTorrentFilters: TorrentCoreMacSavedFilters {
+    static let storageKey = "TorrentCore.Mac.Torrents.Filters.v1"
+
+    var searchText = ""
+    var state = ""
+    var category = ""
+    var reason = ""
+
+    /// Builds before 1.6.0 saved State, Category, and Reason under their own keys.
+    static func unsaved(defaults: UserDefaults) -> Self {
+        .init(
+            state: defaults.string(forKey: "TorrentCore.Mac.Torrents.StateFilter.v1") ?? "",
+            category: defaults.string(forKey: "TorrentCore.Mac.Torrents.CategoryFilter.v1") ?? "",
+            reason: defaults.string(forKey: "TorrentCore.Mac.Torrents.ReasonFilter.v1") ?? ""
+        )
+    }
+}
+
 struct TorrentCoreMacTorrentsView: View {
     @Environment(\.torrentCoreTextScale) private var textScale
-    @AppStorage("TorrentCore.Mac.Torrents.StateFilter.v1")
-    private var storedStateFilter = ""
-    @AppStorage("TorrentCore.Mac.Torrents.CategoryFilter.v1")
-    private var storedCategoryFilter = ""
-    @AppStorage("TorrentCore.Mac.Torrents.ReasonFilter.v1")
-    private var storedReasonFilter = ""
     @AppStorage("TorrentCore.Mac.Torrents.PageSize.v1")
     private var storedPageSize = TorrentCoreTablePageSize.defaultValue.rawValue
     @AppStorage("TorrentCore.Mac.Torrents.Sort.v2")
@@ -334,14 +348,16 @@ struct TorrentCoreMacTorrentsView: View {
     private var overlayWidth = 390.0
 
     let session: TorrentCoreFeatureSession
+    @Binding var filters: TorrentCoreMacTorrentFilters
+    @Binding var pageIndex: Int
     @Binding var selectedTorrentID: UUID?
     @Binding var isInspectorPresented: Bool
     let contextChanged: () -> Void
     let showHistory: (UUID) -> Void
     let showLogs: (UUID) -> Void
 
-    @State private var searchText = ""
-    @State private var pageIndex = 0
+    /// The fields as edited; Search applies them.
+    @State private var draft: TorrentCoreMacTorrentFilters
     @State private var sortDescriptors: [
         TorrentCoreMacSortDescriptor<TorrentCoreMacTorrentSortField>
     ]
@@ -357,6 +373,8 @@ struct TorrentCoreMacTorrentsView: View {
 
     init(
         session: TorrentCoreFeatureSession,
+        filters: Binding<TorrentCoreMacTorrentFilters>,
+        pageIndex: Binding<Int>,
         selectedTorrentID: Binding<UUID?>,
         isInspectorPresented: Binding<Bool>,
         contextChanged: @escaping () -> Void,
@@ -364,6 +382,9 @@ struct TorrentCoreMacTorrentsView: View {
         showLogs: @escaping (UUID) -> Void
     ) {
         self.session = session
+        _filters = filters
+        _pageIndex = pageIndex
+        _draft = State(initialValue: filters.wrappedValue)
         _selectedTorrentID = selectedTorrentID
         _isInspectorPresented = isInspectorPresented
         self.contextChanged = contextChanged
@@ -625,75 +646,61 @@ struct TorrentCoreMacTorrentsView: View {
         session.hostStatus.value?.torrentProcessingAvailable == false
     }
 
+    /// Labels above the fields; Search · Clear Filters · Reset Filters right after the last field (B-09).
     private var filterBar: some View {
-        HStack(spacing: 12) {
-            HStack(spacing: 4) {
-                TextField("Search by name", text: $searchText)
+        HStack(alignment: .bottom, spacing: 10) {
+            TorrentCoreMacFilterField(title: "Name", help: TorrentCoreHelpCatalog.Torrents.name) {
+                TextField("Search by name", text: $draft.searchText)
                     .textFieldStyle(.roundedBorder)
                     .frame(minWidth: 180, idealWidth: 260, maxWidth: 340)
                     .accessibilityIdentifier("torrents.search")
-                    .onChange(of: searchText) { _, _ in
-                        pageIndex = 0
-                        reconcileSelectionWithCurrentPage()
-                    }
-                TorrentCoreMacHelpButton(content: TorrentCoreHelpCatalog.Torrents.name)
             }
 
-            HStack(spacing: 4) {
-                Picker("State", selection: $storedStateFilter) {
+            TorrentCoreMacFilterField(title: "State", help: TorrentCoreHelpCatalog.Torrents.state) {
+                Picker("State", selection: $draft.state) {
                     Text("All States").tag("")
                     ForEach(TorrentCoreKnownTorrentState.allCases, id: \.rawValue) { state in
                         Text(TorrentCoreDisplayFormatter.splitIdentifier(state.rawValue))
                             .tag(state.rawValue)
                     }
                 }
-                .frame(maxWidth: 210)
+                .labelsHidden()
+                .fixedSize()
                 .accessibilityIdentifier("torrents.stateFilter")
-                .onChange(of: storedStateFilter) { _, _ in
-                    pageIndex = 0
-                    reconcileSelectionWithCurrentPage()
-                }
-                TorrentCoreMacHelpButton(content: TorrentCoreHelpCatalog.Torrents.state)
             }
 
-            HStack(spacing: 4) {
-                Picker("Category", selection: $storedCategoryFilter) {
+            TorrentCoreMacFilterField(title: "Category", help: TorrentCoreHelpCatalog.Torrents.category) {
+                Picker("Category", selection: $draft.category) {
                     Text("All Categories").tag("")
                     Text("Uncategorized").tag(Self.uncategorizedFilter)
                     ForEach(categoryOptions, id: \.self) { category in
                         Text(category).tag(category)
                     }
                 }
-                .frame(maxWidth: 220)
+                .labelsHidden()
+                .fixedSize()
                 .accessibilityIdentifier("torrents.categoryFilter")
-                .onChange(of: storedCategoryFilter) { _, _ in
-                    pageIndex = 0
-                    reconcileSelectionWithCurrentPage()
+            }
+
+            TorrentCoreMacFilterField(title: "Reason") {
+                Picker("Reason", selection: $draft.reason) {
+                    Text("All Reasons").tag("")
+                    ForEach(reasonFilterOptions, id: \.self) { reason in
+                        Text(reason.isEmpty ? "Not waiting" : TorrentCoreDisplayFormatter.splitIdentifier(reason))
+                            .tag(reason.isEmpty ? Self.notWaitingFilter : reason)
+                    }
                 }
-                TorrentCoreMacHelpButton(content: TorrentCoreHelpCatalog.Torrents.category)
+                .labelsHidden()
+                .fixedSize()
+                .accessibilityIdentifier("torrents.reasonFilter")
             }
 
-            Picker("Reason", selection: $storedReasonFilter) {
-                Text("All Reasons").tag("")
-                ForEach(reasonFilterOptions, id: \.self) { reason in
-                    Text(reason.isEmpty ? "Not waiting" : TorrentCoreDisplayFormatter.splitIdentifier(reason))
-                        .tag(reason.isEmpty ? Self.notWaitingFilter : reason)
-                }
-            }
-            .frame(maxWidth: 230)
-            .accessibilityIdentifier("torrents.reasonFilter")
-            .onChange(of: storedReasonFilter) { _, _ in
-                pageIndex = 0
-                reconcileSelectionWithCurrentPage()
-            }
-
-            Button("Clear Filters", action: clearFilters)
-                .accessibilityIdentifier("torrents.clearFilters")
-                .disabled(!hasFilters)
-
-            Button("Reset Filters", action: resetFilters)
-                .accessibilityIdentifier("torrents.resetFilters")
-                .disabled(!hasFilters)
+            TorrentCoreMacFilterButtons(
+                accessibilityPrefix: "torrents",
+                search: applyFilters,
+                clear: clearFilters,
+                reset: resetFilters
+            )
 
             Spacer()
 
@@ -711,21 +718,16 @@ struct TorrentCoreMacTorrentsView: View {
         .padding(12)
     }
 
-    private var hasFilters: Bool {
-        !searchText.isEmpty
-            || !storedStateFilter.isEmpty
-            || !storedCategoryFilter.isEmpty
-            || !storedReasonFilter.isEmpty
+    private func applyFilters() {
+        filters = draft
+        pageIndex = 0
+        reconcileSelectionWithCurrentPage()
     }
 
     /// Clear Filters, which the empty-result message names (UI-001 slice 5, B-06).
     private func clearFilters() {
-        searchText = ""
-        storedStateFilter = ""
-        storedCategoryFilter = ""
-        storedReasonFilter = ""
-        pageIndex = 0
-        reconcileSelectionWithCurrentPage()
+        draft = TorrentCoreMacTorrentFilters()
+        applyFilters()
     }
 
     /// Torrents' default filters are no filters, so Reset Filters clears them.
@@ -1095,18 +1097,18 @@ struct TorrentCoreMacTorrentsView: View {
 
     private var filteredAndSortedItems: [TorrentCoreTorrentListItem] {
         let categoryFilter: TorrentCoreTorrentCategoryFilter
-        if storedCategoryFilter.isEmpty {
+        if filters.category.isEmpty {
             categoryFilter = .all
-        } else if storedCategoryFilter == Self.uncategorizedFilter {
+        } else if filters.category == Self.uncategorizedFilter {
             categoryFilter = .uncategorized
         } else {
-            categoryFilter = .category(storedCategoryFilter)
+            categoryFilter = .category(filters.category)
         }
         let filter = TorrentCoreTorrentFilter(
-            searchText: searchText,
-            state: storedStateFilter.isEmpty ? nil : storedStateFilter,
+            searchText: filters.searchText,
+            state: filters.state.isEmpty ? nil : filters.state,
             category: categoryFilter,
-            waitReason: storedReasonFilter.isEmpty ? nil : storedReasonFilter
+            waitReason: filters.reason.isEmpty ? nil : filters.reason
         )
         let items = filter.apply(to: allSummaries).map(TorrentCoreTorrentListItem.init)
         return items.sorted { left, right in

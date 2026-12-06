@@ -584,6 +584,16 @@ public sealed class TorrentHistoryService(ITorrentHistoryStore torrentHistorySto
             query = query.Where(record => ToLocalDate(record.LastUpdatedAtUtc) <= request.ToDate.Value);
         }
 
+        if (request.FromUtc is not null)
+        {
+            query = query.Where(record => record.LastUpdatedAtUtc >= request.FromUtc.Value);
+        }
+
+        if (request.ToUtc is not null)
+        {
+            query = query.Where(record => record.LastUpdatedAtUtc <= request.ToUtc.Value);
+        }
+
         return query;
     }
 

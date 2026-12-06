@@ -12,5 +12,9 @@ public sealed class TorrentHistoryQueryRequest
     public bool?                  Removed     { get; init; }
     public DateOnly?              FromDate    { get; init; }
     public DateOnly?              ToDate      { get; init; }
+    /// <summary>Last update at or after this instant (UI-001 slice 6: Native filters History to the second).</summary>
+    public DateTimeOffset?        FromUtc     { get; init; }
+    /// <summary>Last update at or before this instant.</summary>
+    public DateTimeOffset?        ToUtc       { get; init; }
     public int?                   Take        { get; init; }
 }

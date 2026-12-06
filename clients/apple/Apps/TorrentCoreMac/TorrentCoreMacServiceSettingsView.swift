@@ -110,7 +110,8 @@ struct TorrentCoreMacServiceSettingsView: View {
         @escaping @MainActor () -> Void
     ) -> Void
 
-    @State private var selectedGroup = SettingsGroup.downloads
+    /// Held by the shell so the open group is kept on leaving Service Settings and coming back (B-08).
+    @Binding var selectedGroup: SettingsGroup
     @State private var pendingGroup: SettingsGroup?
     @State private var runtimeDraft: TorrentCoreRuntimeSettingsUpdate?
     @State private var categoryDrafts: [String: TorrentCoreCategoryUpdate] = [:]
@@ -125,6 +126,7 @@ struct TorrentCoreMacServiceSettingsView: View {
 
     init(
         session: TorrentCoreFeatureSession,
+        selectedGroup: Binding<SettingsGroup> = .constant(.downloads),
         dirtyChanged: @escaping (Bool) -> Void = { _ in },
         registerLeaveActions: @escaping (
             @escaping @MainActor () async -> Bool,
@@ -132,6 +134,7 @@ struct TorrentCoreMacServiceSettingsView: View {
         ) -> Void = { _, _ in }
     ) {
         self.session = session
+        _selectedGroup = selectedGroup
         self.dirtyChanged = dirtyChanged
         self.registerLeaveActions = registerLeaveActions
     }

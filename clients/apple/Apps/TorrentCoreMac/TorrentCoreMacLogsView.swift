@@ -121,12 +121,53 @@ private enum TorrentCoreMacLogColumn: String, CaseIterable, Identifiable, Torren
     }
 }
 
+/// Logs' filters (UI-001 slice 6). The shell holds the applied filters; Search copies the edited fields into them.
+/// Logs load by date range with no row limit (TUI-030); Search text filters the loaded rows in the app.
+struct TorrentCoreMacLogFilters: TorrentCoreMacSavedFilters {
+    static let storageKey = "TorrentCore.Mac.Logs.Filters.v1"
+
+    var searchText = ""
+    var level: TorrentCoreActivityLogLevel?
+    var category = ""
+    var eventType = ""
+    var torrentID = ""
+    var serviceInstanceID = ""
+    var range = TorrentCoreMacDateTimeRange()
+
+    /// Reset Filters: today, from `00:00:00` to `23:59:59`.
+    static func defaultFilters() -> Self { .init(range: .today()) }
+
+    static func unsaved(defaults: UserDefaults) -> Self { defaultFilters() }
+
+    var trimmedSearchText: String { searchText.trimmingCharacters(in: .whitespacesAndNewlines) }
+
+    var query: TorrentCoreLogQuery {
+        TorrentCoreLogQuery(
+            take: TorrentCoreLogQuery.allRows,
+            level: level,
+            category: Self.normalized(category),
+            eventType: Self.normalized(eventType),
+            torrentID: UUID(uuidString: torrentID.trimmingCharacters(in: .whitespacesAndNewlines)),
+            serviceInstanceID: UUID(
+                uuidString: serviceInstanceID.trimmingCharacters(in: .whitespacesAndNewlines)
+            ),
+            fromUTC: range.fromBound(),
+            toUTC: range.toBound()
+        )
+    }
+
+    private static func normalized(_ value: String) -> String? {
+        let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
+        return trimmed.isEmpty ? nil : trimmed
+    }
+}
+
 struct TorrentCoreMacLogsView: View {
     @Environment(\.torrentCoreTextScale) private var textScale
-    static let defaultQuery = TorrentCoreLogQuery(take: 1_000)
 
     let session: TorrentCoreFeatureSession
-    @Binding var query: TorrentCoreLogQuery
+    @Binding var filters: TorrentCoreMacLogFilters
+    @Binding var pageIndex: Int
     @Binding var selectedLogID: Int64?
     @Binding var isInspectorPresented: Bool
     let contextChanged: () -> Void
@@ -141,20 +182,11 @@ struct TorrentCoreMacLogsView: View {
         TableColumnCustomization<TorrentCoreMacLogTableItem>()
     @AppStorage("TorrentCore.Mac.Logs.OverlayWidth.v1") private var overlayWidth = 420.0
 
-    @State private var searchText = ""
-    @State private var levelFilter: TorrentCoreActivityLogLevel?
-    @State private var categoryFilter: String
-    @State private var eventTypeFilter: String
-    @State private var torrentIDFilter: String
-    @State private var serviceInstanceIDFilter: String
-    @State private var includesFromDate: Bool
-    @State private var includesToDate: Bool
-    @State private var fromDate: Date
-    @State private var toDate: Date
+    /// The fields as edited; Search applies them.
+    @State private var draft: TorrentCoreMacLogFilters
     @State private var isDeleteConfirmationPresented = false
     @State private var actionMessage: String?
     @State private var actionError: String?
-    @State private var pageIndex = 0
     @State private var sortDescriptors: [
         TorrentCoreMacSortDescriptor<TorrentCoreMacLogSortField>
     ]
@@ -162,7 +194,8 @@ struct TorrentCoreMacLogsView: View {
 
     init(
         session: TorrentCoreFeatureSession,
-        query: Binding<TorrentCoreLogQuery>,
+        filters: Binding<TorrentCoreMacLogFilters>,
+        pageIndex: Binding<Int>,
         selectedLogID: Binding<Int64?>,
         isInspectorPresented: Binding<Bool>,
         contextChanged: @escaping () -> Void,
@@ -170,24 +203,14 @@ struct TorrentCoreMacLogsView: View {
         showHistory: @escaping (UUID) -> Void
     ) {
         self.session = session
-        _query = query
+        _filters = filters
+        _pageIndex = pageIndex
         _selectedLogID = selectedLogID
         _isInspectorPresented = isInspectorPresented
         self.contextChanged = contextChanged
         self.showTorrent = showTorrent
         self.showHistory = showHistory
-        let initial = query.wrappedValue
-        _levelFilter = State(initialValue: initial.level)
-        _categoryFilter = State(initialValue: initial.category ?? "")
-        _eventTypeFilter = State(initialValue: initial.eventType ?? "")
-        _torrentIDFilter = State(initialValue: initial.torrentID?.uuidString ?? "")
-        _serviceInstanceIDFilter = State(
-            initialValue: initial.serviceInstanceID?.uuidString ?? ""
-        )
-        _includesFromDate = State(initialValue: initial.fromUTC != nil)
-        _includesToDate = State(initialValue: initial.toUTC != nil)
-        _fromDate = State(initialValue: initial.fromUTC ?? Date())
-        _toDate = State(initialValue: initial.toUTC ?? Date())
+        _draft = State(initialValue: filters.wrappedValue)
         let defaults = UserDefaults.standard
         let stored = defaults.string(forKey: "TorrentCore.Mac.Logs.Sort.v2") ?? ""
         let storedField = defaults.string(forKey: "TorrentCore.Mac.Logs.SortField.v1")
@@ -215,19 +238,6 @@ struct TorrentCoreMacLogsView: View {
             )
             .padding(.horizontal, 12)
             .padding(.top, 8)
-
-            if isLimited {
-                Label(
-                    "Showing the most recent \(query.take.formatted()) log entries. Narrow the server filters to inspect older activity.",
-                    systemImage: "ellipsis.rectangle"
-                )
-                .torrentCoreFont(.caption)
-                .foregroundStyle(.secondary)
-                .padding(.horizontal, 12)
-                .padding(.vertical, 8)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .accessibilityIdentifier("logs.limitNotice")
-            }
 
             if session.logs.value == nil {
                 ContentUnavailableView {
@@ -266,10 +276,6 @@ struct TorrentCoreMacLogsView: View {
         .torrentCoreToast(notice: $notice)
         .onChange(of: selectedLogID) { _, value in
             isInspectorPresented = value != nil
-        }
-        .onChange(of: searchText) { _, _ in
-            pageIndex = 0
-            reconcileSelectionWithCurrentPage()
         }
         .onAppear {
             if storedSort.isEmpty {
@@ -335,21 +341,21 @@ struct TorrentCoreMacLogsView: View {
         )
     }
 
+    /// Labels above the fields; Search · Clear Filters · Reset Filters right after the last field, then Delete
+    /// Orphaned set apart at the end (B-09).
     private var filterBar: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(alignment: .bottom, spacing: 10) {
-                VStack(alignment: .leading, spacing: 3) {
-                    TorrentCoreMacHelpLabel(
-                        "Search",
-                        content: TorrentCoreHelpCatalog.Logs.searchMessage
-                    )
-                    TextField("Search loaded logs", text: $searchText)
+                TorrentCoreMacFilterField(title: "Search", help: TorrentCoreHelpCatalog.Logs.searchMessage) {
+                    TextField("Search loaded logs", text: $draft.searchText)
                         .textFieldStyle(.roundedBorder)
                         .frame(width: 180)
                 }
-                VStack(alignment: .leading, spacing: 3) {
-                    TorrentCoreMacHelpLabel(content: TorrentCoreHelpCatalog.Logs.level)
-                    Picker("Level", selection: $levelFilter) {
+                TorrentCoreMacFilterField(
+                    title: TorrentCoreHelpCatalog.Logs.level.label,
+                    help: TorrentCoreHelpCatalog.Logs.level
+                ) {
+                    Picker("Level", selection: $draft.level) {
                         Text("All Levels").tag(TorrentCoreActivityLogLevel?.none)
                         Text("Debug").tag(TorrentCoreActivityLogLevel?.some(.debug))
                         Text("Information").tag(TorrentCoreActivityLogLevel?.some(.information))
@@ -360,9 +366,11 @@ struct TorrentCoreMacLogsView: View {
                     .labelsHidden()
                     .frame(width: 150)
                 }
-                VStack(alignment: .leading, spacing: 3) {
-                    TorrentCoreMacHelpLabel(content: TorrentCoreHelpCatalog.Logs.category)
-                    Picker("Category", selection: $categoryFilter) {
+                TorrentCoreMacFilterField(
+                    title: TorrentCoreHelpCatalog.Logs.category.label,
+                    help: TorrentCoreHelpCatalog.Logs.category
+                ) {
+                    Picker("Category", selection: $draft.category) {
                         Text("All Categories").tag("")
                         ForEach(logCategoryOptions, id: \.self) {
                             Text(TorrentCoreDisplayFormatter.codeWords($0)).tag($0)
@@ -371,9 +379,11 @@ struct TorrentCoreMacLogsView: View {
                     .labelsHidden()
                     .frame(width: 170)
                 }
-                VStack(alignment: .leading, spacing: 3) {
-                    TorrentCoreMacHelpLabel(content: TorrentCoreHelpCatalog.Logs.eventType)
-                    Picker("Event Type", selection: $eventTypeFilter) {
+                TorrentCoreMacFilterField(
+                    title: TorrentCoreHelpCatalog.Logs.eventType.label,
+                    help: TorrentCoreHelpCatalog.Logs.eventType
+                ) {
+                    Picker("Event Type", selection: $draft.eventType) {
                         Text("All Event Types").tag("")
                         ForEach(logEventTypeOptions, id: \.self) {
                             Text($0).tag($0)
@@ -382,80 +392,48 @@ struct TorrentCoreMacLogsView: View {
                     .labelsHidden()
                     .frame(width: 190)
                 }
-                VStack(alignment: .leading, spacing: 3) {
-                    TorrentCoreMacHelpLabel(
-                        "Recent",
-                        content: TorrentCoreHelpCatalog.Logs.recentLimit
-                    )
-                    Picker("Recent", selection: limitBinding) {
-                        Text("100 rows").tag(100)
-                        Text("500 rows").tag(500)
-                        Text("1,000 rows").tag(1_000)
-                        Text("5,000 rows").tag(5_000)
-                    }
-                    .labelsHidden()
-                    .frame(width: 130)
-                }
-
-                Button("Search", action: applyFilters)
-                    .buttonStyle(.borderedProminent)
-                    .keyboardShortcut(.return, modifiers: [])
-                    .accessibilityIdentifier("logs.search")
-
-                Button("Clear Filters", action: clearFilters)
-                    .accessibilityIdentifier("logs.clearFilters")
-
-                Button("Reset Filters", action: resetFilters)
-                    .accessibilityIdentifier("logs.resetFilters")
-
                 Spacer(minLength: 0)
             }
 
             HStack(alignment: .bottom, spacing: 10) {
-                VStack(alignment: .leading, spacing: 3) {
-                    TorrentCoreMacHelpLabel(content: TorrentCoreHelpCatalog.Logs.torrentID)
-                    TextField("Torrent ID", text: $torrentIDFilter)
+                TorrentCoreMacFilterField(
+                    title: TorrentCoreHelpCatalog.Logs.torrentID.label,
+                    help: TorrentCoreHelpCatalog.Logs.torrentID
+                ) {
+                    TextField("Torrent ID", text: $draft.torrentID)
                         .textFieldStyle(.roundedBorder)
                         .frame(width: 200)
                 }
-                VStack(alignment: .leading, spacing: 3) {
-                    TorrentCoreMacHelpLabel(
-                        content: TorrentCoreHelpCatalog.Logs.serviceInstanceID
-                    )
-                    TextField("Service instance ID", text: $serviceInstanceIDFilter)
+                TorrentCoreMacFilterField(
+                    title: TorrentCoreHelpCatalog.Logs.serviceInstanceID.label,
+                    help: TorrentCoreHelpCatalog.Logs.serviceInstanceID
+                ) {
+                    TextField("Service instance ID", text: $draft.serviceInstanceID)
                         .textFieldStyle(.roundedBorder)
                         .frame(width: 200)
                 }
-
-                VStack(alignment: .leading, spacing: 3) {
-                    TorrentCoreMacHelpLabel(
-                        "From",
-                        content: TorrentCoreHelpCatalog.Logs.fromDateTime
+                TorrentCoreMacFilterField(title: "From", help: TorrentCoreHelpCatalog.Logs.fromDateTime) {
+                    TorrentCoreMacDateTimeFilter(
+                        date: $draft.range.fromDate,
+                        time: $draft.range.fromTime,
+                        bound: .from,
+                        accessibilityLabel: "From"
                     )
-                    HStack(spacing: 4) {
-                        Toggle("", isOn: $includesFromDate)
-                            .labelsHidden()
-                            .toggleStyle(.checkbox)
-                        DatePicker("", selection: $fromDate)
-                            .labelsHidden()
-                            .disabled(!includesFromDate)
-                    }
                 }
-
-                VStack(alignment: .leading, spacing: 3) {
-                    TorrentCoreMacHelpLabel(
-                        "To",
-                        content: TorrentCoreHelpCatalog.Logs.toDateTime
+                TorrentCoreMacFilterField(title: "To", help: TorrentCoreHelpCatalog.Logs.toDateTime) {
+                    TorrentCoreMacDateTimeFilter(
+                        date: $draft.range.toDate,
+                        time: $draft.range.toTime,
+                        bound: .to,
+                        accessibilityLabel: "To"
                     )
-                    HStack(spacing: 4) {
-                        Toggle("", isOn: $includesToDate)
-                            .labelsHidden()
-                            .toggleStyle(.checkbox)
-                        DatePicker("", selection: $toDate)
-                            .labelsHidden()
-                            .disabled(!includesToDate)
-                    }
                 }
+                TorrentCoreMacFilterButtons(
+                    accessibilityPrefix: "logs",
+                    search: applyFilters,
+                    clear: clearFilters,
+                    reset: resetFilters
+                )
 
                 Button(role: .destructive) {
                     isDeleteConfirmationPresented = true
@@ -464,6 +442,7 @@ struct TorrentCoreMacLogsView: View {
                 }
                 .disabled(!session.connectionState.isConnected || session.activeMutation != nil)
                 .help(TorrentCoreHelpCatalog.Logs.deleteOrphaned.summary)
+                .padding(.leading, 24)
 
                 Spacer(minLength: 0)
             }
@@ -718,22 +697,13 @@ struct TorrentCoreMacLogsView: View {
         }
     }
 
-    private var limitBinding: Binding<Int> {
-        Binding(
-            get: { query.take },
-            set: {
-                query.take = $0
-                applyFilters()
-            }
-        )
-    }
-
     private var selectedLog: TorrentCoreActivityLogEntry? {
         session.logs.value?.first(where: { $0.logEntryID == selectedLogID })
     }
 
     private var filteredLogs: [TorrentCoreActivityLogEntry] {
-        guard !searchText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+        let searchText = filters.trimmedSearchText
+        guard !searchText.isEmpty else {
             return session.logs.value ?? []
         }
         return (session.logs.value ?? []).filter { log in
@@ -754,11 +724,10 @@ struct TorrentCoreMacLogsView: View {
 
     /// Any applied filter or search makes an empty result "No Matching Log Entries" (UI-001 slice 5, B-06).
     private var hasAppliedFiltersOrSearch: Bool {
-        query.level != nil || query.category != nil || query.eventType != nil
-            || query.torrentID != nil || query.serviceInstanceID != nil
-            || query.fromUTC != nil || query.toUTC != nil
-            || !searchText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        filters != TorrentCoreMacLogFilters()
     }
+
+    private var query: TorrentCoreLogQuery { filters.query }
 
     private var sortedLogItems: [TorrentCoreMacLogTableItem] {
         filteredLogs
@@ -832,7 +801,7 @@ struct TorrentCoreMacLogsView: View {
         uniqueLogOptions(
             (session.activityLogFilterOptions.value?.categories ?? [])
                 + (session.logs.value ?? []).compactMap(\.category),
-            preserving: categoryFilter
+            preserving: draft.category
         )
     }
 
@@ -840,7 +809,7 @@ struct TorrentCoreMacLogsView: View {
         uniqueLogOptions(
             (session.activityLogFilterOptions.value?.eventTypes ?? [])
                 + (session.logs.value ?? []).compactMap(\.eventType),
-            preserving: eventTypeFilter
+            preserving: draft.eventType
         )
     }
 
@@ -859,10 +828,6 @@ struct TorrentCoreMacLogsView: View {
                 }
             }
             .sorted { $0.localizedStandardCompare($1) == .orderedAscending }
-    }
-
-    private var isLimited: Bool {
-        session.logs.value?.count == query.take
     }
 
     private var unavailableMessage: String {
@@ -898,20 +863,7 @@ struct TorrentCoreMacLogsView: View {
     }
 
     private func applyFilters() {
-        query = TorrentCoreLogQuery(
-            take: query.take,
-            level: levelFilter,
-            category: normalized(categoryFilter),
-            eventType: normalized(eventTypeFilter),
-            torrentID: UUID(uuidString: torrentIDFilter.trimmingCharacters(
-                in: .whitespacesAndNewlines
-            )),
-            serviceInstanceID: UUID(uuidString: serviceInstanceIDFilter.trimmingCharacters(
-                in: .whitespacesAndNewlines
-            )),
-            fromUTC: includesFromDate ? fromDate : nil,
-            toUTC: includesToDate ? toDate : nil
-        )
+        filters = draft
         selectedLogID = nil
         isInspectorPresented = false
         pageIndex = 0
@@ -919,35 +871,13 @@ struct TorrentCoreMacLogsView: View {
     }
 
     private func clearFilters() {
-        searchText = ""
-        levelFilter = nil
-        categoryFilter = ""
-        eventTypeFilter = ""
-        torrentIDFilter = ""
-        serviceInstanceIDFilter = ""
-        includesFromDate = false
-        includesToDate = false
+        draft = TorrentCoreMacLogFilters()
         applyFilters()
     }
 
     private func resetFilters() {
-        searchText = ""
-        levelFilter = Self.defaultQuery.level
-        categoryFilter = Self.defaultQuery.category ?? ""
-        eventTypeFilter = Self.defaultQuery.eventType ?? ""
-        torrentIDFilter = Self.defaultQuery.torrentID?.uuidString ?? ""
-        serviceInstanceIDFilter = Self.defaultQuery.serviceInstanceID?.uuidString ?? ""
-        includesFromDate = Self.defaultQuery.fromUTC != nil
-        includesToDate = Self.defaultQuery.toUTC != nil
-        fromDate = Self.defaultQuery.fromUTC ?? Date()
-        toDate = Self.defaultQuery.toUTC ?? Date()
-        query = Self.defaultQuery
+        draft = .defaultFilters()
         applyFilters()
-    }
-
-    private func normalized(_ value: String) -> String? {
-        let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
-        return trimmed.isEmpty ? nil : trimmed
     }
 
     private func deleteOrphanedLogs() {

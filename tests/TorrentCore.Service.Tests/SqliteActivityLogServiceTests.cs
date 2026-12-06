@@ -53,6 +53,44 @@ public sealed class SqliteActivityLogServiceTests
         }
     }
 
+    [Fact]
+    public async Task GetRecent_TakeZeroReturnsEveryMatchingRow_OtherTakesKeepTheirLimit()
+    {
+        var rootPath = Path.Combine(Path.GetTempPath(), $"torrentcore-log-take-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(rootPath);
+        var databaseFilePath = Path.Combine(rootPath, "torrentcore.db");
+
+        try
+        {
+            await new SqliteSchemaMigrator(databaseFilePath).ApplyMigrationsAsync(CancellationToken.None);
+            var start = new DateTimeOffset(2026, 12, 6, 0, 0, 0, TimeSpan.Zero);
+            for (var index = 0; index < 150; index++)
+            {
+                await InsertLogAsync(databaseFilePath, $"entry-{index:D3}", start.AddMinutes(index), null);
+            }
+
+            var service = new SqliteActivityLogService(databaseFilePath, 1_000);
+
+            Assert.Equal(150, (await service.GetRecentAsync(new() { Take = 0 }, CancellationToken.None)).Count);
+            Assert.Equal(100, (await service.GetRecentAsync(new(), CancellationToken.None)).Count);
+            Assert.Single(await service.GetRecentAsync(new() { Take = -5 }, CancellationToken.None));
+
+            var ranged = await service.GetRecentAsync(
+                new() { Take = 0, FromUtc = start.AddMinutes(10), ToUtc = start.AddMinutes(19) },
+                CancellationToken.None
+            );
+            Assert.Equal(10, ranged.Count);
+            Assert.Equal("entry-019", ranged[0].EventType);
+        }
+        finally
+        {
+            if (Directory.Exists(rootPath))
+            {
+                Directory.Delete(rootPath, recursive: true);
+            }
+        }
+    }
+
     private static async Task InsertLogAsync(string databaseFilePath, string eventType,
         DateTimeOffset occurredAtUtc, Guid? torrentId)
     {

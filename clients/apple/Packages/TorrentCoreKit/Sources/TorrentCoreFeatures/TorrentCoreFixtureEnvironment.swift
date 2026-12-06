@@ -191,6 +191,12 @@ private actor TorrentCoreFixtureServiceClient: TorrentCoreServiceClientProtocol 
         {
             values = values.filter { $0.lastUpdatedAt < exclusiveEnd }
         }
+        if let fromUTC = query.fromUTC {
+            values = values.filter { $0.lastUpdatedAt >= fromUTC }
+        }
+        if let toUTC = query.toUTC {
+            values = values.filter { $0.lastUpdatedAt <= toUTC }
+        }
         values.sort { $0.lastUpdatedAt > $1.lastUpdatedAt }
         if let take = query.take {
             values = Array(values.prefix(max(0, take)))
@@ -248,7 +254,10 @@ private actor TorrentCoreFixtureServiceClient: TorrentCoreServiceClientProtocol 
         if let toUTC = query.toUTC {
             values = values.filter { $0.occurredAt <= toUTC }
         }
-        return Array(values.prefix(max(0, query.take)))
+        if query.take == TorrentCoreLogQuery.allRows {
+            return values
+        }
+        return Array(values.prefix(max(1, query.take)))
     }
 
     func activityLogFilterOptions() async throws -> TorrentCoreActivityLogFilterOptions {

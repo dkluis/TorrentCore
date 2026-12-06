@@ -149,3 +149,11 @@ clients' strict decoder contract. The C# client defaults to the previous shape. 
 filter matches retained evidence before its result limit. The existing persistent activity logger handles controlled
 read failures; optional successful-read Debug records follow Performance Timing Summaries. No new logging framework,
 recovery mutation, persistence owner, dependency, or migration is introduced.
+
+## UI-001 History And Logs Range Contract
+
+`GET api/history` adds optional `fromUtc` and `toUtc` (inclusive, compared with the record's last update to the
+second); the date-only `fromDate` and `toDate` stay for WebUI2. Leaving out `take` already returns every matching row.
+`GET api/logs` treats `take=0` as every matching row; a missing `take` still returns 100. Native sends the To bound as
+the end of the stated second (`.999`), so a To of `23:59:59` includes that whole second. Both changes are additive; no
+migration.

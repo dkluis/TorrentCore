@@ -420,13 +420,13 @@ public enum TorrentCoreHelpCatalog {
         )
         public static let fromDate = help(
             "Last Updated From Date",
-            "Includes history records last updated on or after this date.",
-            "The start date is inclusive and applies to every history outcome."
+            "Includes history records last updated at or after this date and time.",
+            "The start is inclusive, to the second, and applies to every history outcome. Without a time, the whole day from 00:00:00 is included."
         )
         public static let toDate = help(
             "Last Updated To Date",
-            "Includes history records last updated on or before this date.",
-            "The end date is inclusive and applies to every history outcome."
+            "Includes history records last updated at or before this date and time.",
+            "The end is inclusive, to the second, and applies to every history outcome. Without a time, the whole day up to 23:59:59 is included."
         )
         public static let torrentName = help(
             "Torrent Name",

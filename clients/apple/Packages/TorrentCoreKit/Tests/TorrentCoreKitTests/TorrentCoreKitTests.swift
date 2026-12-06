@@ -372,6 +372,35 @@ func historyTorrentIDQueryMatchesServiceContract() async throws {
 }
 
 @Test
+func historyAndLogDateRangesGoToTheSecondWithNoRowLimit() async throws {
+    let recorder = RequestRecorder()
+    let transport = FixtureTransport(recorder: recorder)
+    let client = try TorrentCoreClient(
+        baseURL: #require(URL(string: "http://torrentcore.test:7033")),
+        healthTransport: transport,
+        readTransport: transport,
+        mutationTransport: transport
+    )
+    let from = Date(timeIntervalSince1970: 1_796_515_200) // 2026-12-06 00:00:00 UTC
+    let to = from.addingTimeInterval(86_399)
+
+    _ = try await client.history(query: .init(fromUTC: from, toUTC: to))
+    _ = try await client.logs(query: .init(take: TorrentCoreLogQuery.allRows, fromUTC: from, toUTC: to))
+
+    let requests = await recorder.entries
+    #expect(requests.count == 2)
+    let items = try requests.map { request -> [URLQueryItem] in
+        let path = try #require(request.path)
+        return try #require(URLComponents(string: "http://torrentcore.test\(path)")).queryItems ?? []
+    }
+    #expect(items[0].first(where: { $0.name == "FromUtc" })?.value == "2026-12-06T00:00:00.000Z")
+    #expect(items[0].first(where: { $0.name == "ToUtc" })?.value == "2026-12-06T23:59:59.000Z")
+    #expect(!items[0].contains { $0.name.lowercased() == "take" })
+    #expect(items[1].first(where: { $0.name == "take" })?.value == "0")
+    #expect(items[1].first(where: { $0.name == "fromUtc" })?.value == "2026-12-06T00:00:00.000Z")
+}
+
+@Test
 func filterOptionsUseDedicatedUnfilteredEndpoints() async throws {
     let recorder = RequestRecorder()
     let transport = FixtureTransport(recorder: recorder)

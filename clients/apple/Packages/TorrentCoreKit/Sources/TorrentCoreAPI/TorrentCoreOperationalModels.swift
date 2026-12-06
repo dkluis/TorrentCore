@@ -35,6 +35,11 @@ public struct TorrentCoreHistoryQuery: Hashable, Sendable {
     public var removed: Bool?
     public var fromDate: String?
     public var toDate: String?
+    /// Last update at or after this instant, to the second (UI-001 slice 6).
+    public var fromUTC: Date?
+    /// Last update at or before this instant.
+    public var toUTC: Date?
+    /// `nil` returns every matching row.
     public var take: Int?
 
     public init(
@@ -47,6 +52,8 @@ public struct TorrentCoreHistoryQuery: Hashable, Sendable {
         removed: Bool? = nil,
         fromDate: String? = nil,
         toDate: String? = nil,
+        fromUTC: Date? = nil,
+        toUTC: Date? = nil,
         take: Int? = nil
     ) {
         self.torrentID = torrentID
@@ -58,6 +65,8 @@ public struct TorrentCoreHistoryQuery: Hashable, Sendable {
         self.removed = removed
         self.fromDate = fromDate
         self.toDate = toDate
+        self.fromUTC = fromUTC
+        self.toUTC = toUTC
         self.take = take
     }
 }
@@ -181,6 +190,10 @@ public struct TorrentCoreActivityLogFilterOptions: Codable, Hashable, Sendable {
 }
 
 public struct TorrentCoreLogQuery: Hashable, Sendable {
+    /// `take` that returns every matching row (UI-001 slice 6).
+    public static let allRows = 0
+
+    /// Most recent rows to return; `allRows` (0) returns every matching row.
     public var take: Int
     public var level: TorrentCoreActivityLogLevel?
     public var category: String?

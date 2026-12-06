@@ -174,6 +174,8 @@ public struct TorrentCoreClient: Sendable {
                 removed: query.removed,
                 fromDate: query.fromDate,
                 toDate: query.toDate,
+                fromUtc: query.fromUTC,
+                toUtc: query.toUTC,
                 take: query.take.map(Int32.init(clamping:))
             )
             switch try await readClient.historyGetAll(query: generatedQuery) {

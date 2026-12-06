@@ -2826,6 +2826,22 @@
           },
           {
             "in": "query",
+            "name": "FromUtc",
+            "schema": {
+              "format": "date-time",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "ToUtc",
+            "schema": {
+              "format": "date-time",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
             "name": "Take",
             "schema": {
               "format": "int32",

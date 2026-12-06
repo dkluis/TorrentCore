@@ -432,3 +432,96 @@ func refreshLivesInTheMainToolbarAndColumnsKeepTheSharedMinimum() throws {
     #expect(TorrentCoreMacTableColumnSizing.minimumWidth == 16)
     #expect(violations.isEmpty, "\(violations.joined(separator: "; "))")
 }
+
+@Test
+func filterBarsShareTheButtonsAndDateTimeFiltersAndLoadWithNoRowLimit() throws {
+    // UI-001 slice 6: every table uses the shared Search · Clear Filters · Reset Filters (B-09), nothing filters as you
+    // type, History and Logs use the shared date-time filter (B-13), and no list asks for a row limit (TUI-030).
+    let appFolder = URL(fileURLWithPath: #filePath)
+        .deletingLastPathComponent()
+        .deletingLastPathComponent()
+        .deletingLastPathComponent()
+        .appendingPathComponent("Apps/TorrentCoreMac", isDirectory: true)
+    let files = try FileManager.default.contentsOfDirectory(at: appFolder, includingPropertiesForKeys: nil)
+        .filter { $0.pathExtension == "swift" }
+    #expect(files.count > 10)
+    let ownFilterButton = try NSRegularExpression(pattern: #"Button\("(Search|Clear Filters|Reset Filters)""#)
+    let asYouType = try NSRegularExpression(pattern: #"\.onChange\(of: (searchText|draft|stored\w*Filter)\b"#)
+    let systemDatePicker = try NSRegularExpression(pattern: #"DatePicker\("#)
+    let rowLimit = try NSRegularExpression(pattern: #"take: [0-9]"#)
+    var violations: [String] = []
+    var sharedButtonUsers: Set<String> = []
+    for file in files {
+        let name = file.lastPathComponent
+        let text = try String(contentsOf: file, encoding: .utf8)
+        if text.contains("TorrentCoreMacFilterButtons(") { sharedButtonUsers.insert(name) }
+        guard name != "TorrentCoreMacTableSupport.swift" else { continue }
+        for line in text.components(separatedBy: "\n") {
+            let range = NSRange(line.startIndex..., in: line)
+            let trimmed = line.trimmingCharacters(in: .whitespaces)
+            if ownFilterButton.firstMatch(in: line, range: range) != nil {
+                violations.append("\(name): own filter button: \(trimmed)")
+            }
+            if asYouType.firstMatch(in: line, range: range) != nil {
+                violations.append("\(name): filters as you type: \(trimmed)")
+            }
+            // Service Settings' cleanup dates are not table filters (slice 10).
+            if systemDatePicker.firstMatch(in: line, range: range) != nil,
+               ["TorrentCoreMacHistoryView.swift", "TorrentCoreMacLogsView.swift"].contains(name) {
+                violations.append("\(name): own date picker: \(trimmed)")
+            }
+            if rowLimit.firstMatch(in: line, range: range) != nil {
+                violations.append("\(name): row limit: \(trimmed)")
+            }
+        }
+    }
+    #expect(sharedButtonUsers == [
+        "TorrentCoreMacHistoryView.swift",
+        "TorrentCoreMacLogsView.swift",
+        "TorrentCoreMacTorrentsView.swift",
+    ])
+    #expect(violations.isEmpty, "\(violations.joined(separator: "; "))")
+    #expect(TorrentCoreMacLogFilters().query.take == TorrentCoreLogQuery.allRows)
+    #expect(TorrentCoreMacHistoryFilters().query.take == nil)
+}
+
+@Test
+func dateTimeBoundsIncludeTheWholeStatedSecondOrDay() throws {
+    // UI-001 slice 6 (B-13), as TVMaze's timestampBound: From starts at the stated second (or 00:00:00); To runs to the
+    // end of the stated second (or 23:59:59.999).
+    var calendar = Calendar(identifier: .gregorian)
+    calendar.timeZone = try #require(TimeZone(identifier: "UTC"))
+    let dayStart = Date(timeIntervalSince1970: 1_796_515_200) // 2026-12-06 00:00:00 UTC
+    let whole = TorrentCoreMacDateTimeRange(fromDate: "2026-12-06", toDate: "2026-12-06")
+    #expect(whole.fromBound(calendar: calendar) == dayStart)
+    #expect(whole.toBound(calendar: calendar) == dayStart.addingTimeInterval(86_399.999))
+    let timed = TorrentCoreMacDateTimeRange(
+        fromDate: "2026-12-06", fromTime: "08:15:30", toDate: "2026-12-06", toTime: "09:00:00"
+    )
+    #expect(timed.fromBound(calendar: calendar) == dayStart.addingTimeInterval(29_730))
+    #expect(timed.toBound(calendar: calendar) == dayStart.addingTimeInterval(32_400.999))
+    #expect(TorrentCoreMacDateTimeRange().fromBound(calendar: calendar) == nil)
+    #expect(TorrentCoreMacDateTimeRange().isAny)
+    #expect(TorrentCoreMacDateTimeStorage.timeComponents(fromValue: "24:00:00") == nil)
+}
+
+@Test
+func tableFiltersSaveAndRestoreAndTorrentsKeepEarlierSavedChoices() throws {
+    // UI-001 slice 6 (B-08): filters are saved as entered under each view's Filters.v1 key, dates included (as TVMaze);
+    // Torrents picks up the State, Category, and Reason that builds before 1.6.0 saved separately.
+    let suite = "TorrentCoreMacTests.Filters.\(UUID().uuidString)"
+    let defaults = try #require(UserDefaults(suiteName: suite))
+    defer { defaults.removePersistentDomain(forName: suite) }
+
+    #expect(TorrentCoreMacHistoryFilters.saved(defaults: defaults).range == .today())
+    var history = TorrentCoreMacHistoryFilters(outcome: "Abandoned")
+    history.range = TorrentCoreMacDateTimeRange(fromDate: "2026-12-01", fromTime: "06:00:00", toDate: "2026-12-02")
+    history.save(defaults: defaults)
+    #expect(TorrentCoreMacHistoryFilters.saved(defaults: defaults) == history)
+
+    defaults.set("Downloading", forKey: "TorrentCore.Mac.Torrents.StateFilter.v1")
+    defaults.set("TV", forKey: "TorrentCore.Mac.Torrents.CategoryFilter.v1")
+    #expect(TorrentCoreMacTorrentFilters.saved(defaults: defaults) == .init(state: "Downloading", category: "TV"))
+    TorrentCoreMacTorrentFilters(searchText: "alpha").save(defaults: defaults)
+    #expect(TorrentCoreMacTorrentFilters.saved(defaults: defaults) == .init(searchText: "alpha"))
+}

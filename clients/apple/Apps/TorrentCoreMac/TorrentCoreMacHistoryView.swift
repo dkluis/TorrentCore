@@ -291,20 +291,48 @@ private enum TorrentCoreMacHistoryColumn: String, CaseIterable, Identifiable, To
     }
 }
 
-struct TorrentCoreMacHistoryView: View {
-    @Environment(\.torrentCoreTextScale) private var textScale
-    static var defaultQuery: TorrentCoreHistoryQuery {
-        let calendar = Calendar.current
-        let today = calendar.startOfDay(for: Date())
-        return TorrentCoreHistoryQuery(
-            fromDate: dateOnlyFormatter.string(from: today),
-            toDate: dateOnlyFormatter.string(from: today),
-            take: 500
+/// History's filters (UI-001 slice 6). The shell holds the applied filters; Search copies the edited fields into
+/// them. The list loads every matching row (TUI-030).
+struct TorrentCoreMacHistoryFilters: TorrentCoreMacSavedFilters {
+    static let storageKey = "TorrentCore.Mac.History.Filters.v1"
+
+    var torrentName = ""
+    var categoryKey = ""
+    var state = ""
+    var outcome = ""
+    var rejectionReason = ""
+    var torrentID = ""
+    var range = TorrentCoreMacDateTimeRange()
+
+    /// Reset Filters: today, from `00:00:00` to `23:59:59`.
+    static func defaultFilters() -> Self { .init(range: .today()) }
+
+    static func unsaved(defaults: UserDefaults) -> Self { defaultFilters() }
+
+    var trimmedTorrentID: String { torrentID.trimmingCharacters(in: .whitespacesAndNewlines) }
+
+    var isTorrentIDValid: Bool { trimmedTorrentID.isEmpty || UUID(uuidString: trimmedTorrentID) != nil }
+
+    var query: TorrentCoreHistoryQuery {
+        TorrentCoreHistoryQuery(
+            torrentID: UUID(uuidString: trimmedTorrentID),
+            torrentName: torrentName.nilIfBlank,
+            rejectionReason: rejectionReason.nilIfBlank,
+            categoryKey: categoryKey.nilIfBlank,
+            state: state.nilIfBlank,
+            outcome: outcome.isEmpty ? nil : TorrentCoreHistoryOutcome(rawValue: outcome),
+            fromUTC: range.fromBound(),
+            toUTC: range.toBound()
         )
     }
+}
+
+struct TorrentCoreMacHistoryView: View {
+    @Environment(\.torrentCoreTextScale) private var textScale
 
     let session: TorrentCoreFeatureSession
-    @Binding var query: TorrentCoreHistoryQuery
+    @Binding var filters: TorrentCoreMacHistoryFilters
+    @Binding var pageIndex: Int
     @Binding var selectedTorrentID: UUID?
     @Binding var isInspectorPresented: Bool
     let contextChanged: () -> Void
@@ -318,18 +346,9 @@ struct TorrentCoreMacHistoryView: View {
         TableColumnCustomization<TorrentCoreMacHistoryTableItem>()
     @AppStorage("TorrentCore.Mac.History.OverlayWidth.v1") private var overlayWidth = 400.0
 
-    @State private var nameFilter: String
-    @State private var categoryFilter: String
-    @State private var stateFilter: String
-    @State private var rejectionReasonFilter: String
-    @State private var outcomeFilter: String
-    @State private var torrentIDFilterInput: String
-    @State private var fromDate: Date
-    @State private var toDate: Date
-    @State private var includesFromDate: Bool
-    @State private var includesToDate: Bool
+    /// The fields as edited; Search applies them.
+    @State private var draft: TorrentCoreMacHistoryFilters
     @State private var selectedHistoryKey: String?
-    @State private var pageIndex = 0
     @State private var sortDescriptors: [
         TorrentCoreMacSortDescriptor<TorrentCoreMacHistorySortField>
     ]
@@ -339,38 +358,26 @@ struct TorrentCoreMacHistoryView: View {
 
     init(
         session: TorrentCoreFeatureSession,
-        query: Binding<TorrentCoreHistoryQuery>,
+        filters: Binding<TorrentCoreMacHistoryFilters>,
+        pageIndex: Binding<Int>,
         selectedTorrentID: Binding<UUID?>,
         isInspectorPresented: Binding<Bool>,
         contextChanged: @escaping () -> Void,
         showTorrent: @escaping (UUID) -> Void
     ) {
         self.session = session
-        _query = query
+        _filters = filters
+        _pageIndex = pageIndex
         _selectedTorrentID = selectedTorrentID
         _isInspectorPresented = isInspectorPresented
         self.contextChanged = contextChanged
         self.showTorrent = showTorrent
 
-        let initial = query.wrappedValue
-        _nameFilter = State(initialValue: initial.torrentName ?? "")
-        _categoryFilter = State(initialValue: initial.categoryKey ?? "")
-        _stateFilter = State(initialValue: initial.state ?? "")
-        _rejectionReasonFilter = State(initialValue: initial.rejectionReason ?? "")
-        _outcomeFilter = State(initialValue: initial.outcome?.rawValue ?? "")
-        _torrentIDFilterInput = State(initialValue: initial.torrentID?.uuidString ?? "")
+        _draft = State(initialValue: filters.wrappedValue)
         _selectedHistoryKey = State(
             initialValue: isInspectorPresented.wrappedValue
                 ? selectedTorrentID.wrappedValue?.uuidString
                 : nil
-        )
-        _includesFromDate = State(initialValue: initial.fromDate != nil)
-        _includesToDate = State(initialValue: initial.toDate != nil)
-        _fromDate = State(
-            initialValue: Self.dateOnlyFormatter.date(from: initial.fromDate ?? "") ?? Date()
-        )
-        _toDate = State(
-            initialValue: Self.dateOnlyFormatter.date(from: initial.toDate ?? "") ?? Date()
         )
         let defaults = UserDefaults.standard
         let stored = defaults.string(
@@ -501,116 +508,97 @@ struct TorrentCoreMacHistoryView: View {
         )
     }
 
+    /// Labels above the fields; Search · Clear Filters · Reset Filters right after the last field (B-09).
     private var filterBar: some View {
         VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: 10) {
-                HStack(spacing: 4) {
-                    TextField("Torrent name", text: $nameFilter)
+            HStack(alignment: .bottom, spacing: 10) {
+                TorrentCoreMacFilterField(title: "Torrent Name", help: TorrentCoreHelpCatalog.History.torrentName) {
+                    TextField("Torrent name", text: $draft.torrentName)
                         .textFieldStyle(.roundedBorder)
                         .frame(width: 180)
-                    TorrentCoreMacHelpButton(
-                        content: TorrentCoreHelpCatalog.History.torrentName
-                    )
                 }
-                HStack(spacing: 4) {
-                    Picker("Category", selection: $categoryFilter) {
+                TorrentCoreMacFilterField(title: "Category", help: TorrentCoreHelpCatalog.History.category) {
+                    Picker("Category", selection: $draft.categoryKey) {
                         Text("All Categories").tag("")
                         ForEach(historyCategoryOptions, id: \.self) {
                             Text($0).tag($0)
                         }
                     }
-                    // Sized to its content so the label and value fit at every text size (UI-001 slice 4).
+                    .labelsHidden()
+                    // Sized to its content so the value fits at every text size (UI-001 slice 4).
                     .fixedSize()
-                    TorrentCoreMacHelpButton(
-                        content: TorrentCoreHelpCatalog.History.category
-                    )
                 }
-                HStack(spacing: 4) {
-                    Picker("State", selection: $stateFilter) {
+                TorrentCoreMacFilterField(title: "State", help: TorrentCoreHelpCatalog.History.state) {
+                    Picker("State", selection: $draft.state) {
                         Text("All States").tag("")
                         ForEach(historyStateOptions, id: \.self) {
                             Text(TorrentCoreDisplayFormatter.splitIdentifier($0)).tag($0)
                         }
                     }
-                    // Sized to its content so the label and value fit at every text size (UI-001 slice 4).
+                    .labelsHidden()
                     .fixedSize()
-                    TorrentCoreMacHelpButton(content: TorrentCoreHelpCatalog.History.state)
                 }
-                HStack(spacing: 4) {
-                    Picker("Outcome", selection: $outcomeFilter) {
+                TorrentCoreMacFilterField(title: "Outcome", help: TorrentCoreHelpCatalog.History.outcome) {
+                    Picker("Outcome", selection: $draft.outcome) {
                         Text("All Outcomes").tag("")
                         Text("Active").tag(TorrentCoreHistoryOutcome.active.rawValue)
                         Text("Removed").tag(TorrentCoreHistoryOutcome.removed.rawValue)
                         Text("Abandoned").tag(TorrentCoreHistoryOutcome.abandoned.rawValue)
                     }
-                    // Sized to its content so the label and value fit at every text size (UI-001 slice 4).
+                    .labelsHidden()
                     .fixedSize()
-                    TorrentCoreMacHelpButton(
-                        content: TorrentCoreHelpCatalog.History.outcome
-                    )
                 }
-
-                Button("Search", action: applyFilters)
-                    .buttonStyle(.borderedProminent)
-                    .keyboardShortcut(.return, modifiers: [])
-                    .disabled(!isTorrentIDFilterValid)
-                    .accessibilityIdentifier("history.search")
-                Button("Clear Filters", action: clearFilters)
-                    .accessibilityIdentifier("history.clearFilters")
-                Button("Reset Filters", action: resetFilters)
-                    .accessibilityIdentifier("history.resetFilters")
-
-                Spacer(minLength: 0)
-            }
-
-            HStack(spacing: 10) {
-                TextField("Torrent ID", text: $torrentIDFilterInput)
-                    .textFieldStyle(.roundedBorder)
-                    .frame(width: 270)
-                    .accessibilityIdentifier("history.torrentIDFilter")
-
-                HStack(spacing: 4) {
-                    Toggle("From", isOn: $includesFromDate)
-                        .toggleStyle(.checkbox)
-                    TorrentCoreMacHelpButton(
-                        content: TorrentCoreHelpCatalog.History.fromDate
-                    )
-                }
-                DatePicker("", selection: $fromDate, displayedComponents: .date)
-                    .labelsHidden()
-                    .disabled(!includesFromDate)
-
-                HStack(spacing: 4) {
-                    Toggle("Through", isOn: $includesToDate)
-                        .toggleStyle(.checkbox)
-                    TorrentCoreMacHelpButton(
-                        content: TorrentCoreHelpCatalog.History.toDate
-                    )
-                }
-                DatePicker("", selection: $toDate, displayedComponents: .date)
-                    .labelsHidden()
-                    .disabled(!includesToDate)
-
-                Spacer(minLength: 0)
-            }
-
-            HStack(spacing: 10) {
-                HStack(spacing: 4) {
-                    Picker("Rejection reason", selection: $rejectionReasonFilter) {
+                TorrentCoreMacFilterField(
+                    title: "Rejection Reason",
+                    help: TorrentCoreHelpCatalog.History.rejectionReason
+                ) {
+                    Picker("Rejection Reason", selection: $draft.rejectionReason) {
                         Text("All Reasons").tag("")
                         ForEach(historyRejectionReasons, id: \.self) {
                             Text(TorrentCoreDisplayFormatter.splitIdentifier($0)).tag($0)
                         }
                     }
-                    // Sized to its content so the label and value fit at every text size (UI-001 slice 4).
+                    .labelsHidden()
                     .fixedSize()
                     .accessibilityIdentifier("history.rejectionReasonFilter")
-                    TorrentCoreMacHelpButton(content: TorrentCoreHelpCatalog.History.rejectionReason)
                 }
                 Spacer(minLength: 0)
             }
 
-            if !isTorrentIDFilterValid {
+            HStack(alignment: .bottom, spacing: 10) {
+                TorrentCoreMacFilterField(title: "Torrent ID") {
+                    TextField("Torrent ID", text: $draft.torrentID)
+                        .textFieldStyle(.roundedBorder)
+                        .frame(width: 270)
+                        .accessibilityIdentifier("history.torrentIDFilter")
+                }
+                TorrentCoreMacFilterField(title: "From", help: TorrentCoreHelpCatalog.History.fromDate) {
+                    TorrentCoreMacDateTimeFilter(
+                        date: $draft.range.fromDate,
+                        time: $draft.range.fromTime,
+                        bound: .from,
+                        accessibilityLabel: "From"
+                    )
+                }
+                TorrentCoreMacFilterField(title: "Through", help: TorrentCoreHelpCatalog.History.toDate) {
+                    TorrentCoreMacDateTimeFilter(
+                        date: $draft.range.toDate,
+                        time: $draft.range.toTime,
+                        bound: .to,
+                        accessibilityLabel: "Through"
+                    )
+                }
+                TorrentCoreMacFilterButtons(
+                    canSearch: draft.isTorrentIDValid,
+                    accessibilityPrefix: "history",
+                    search: applyFilters,
+                    clear: clearFilters,
+                    reset: resetFilters
+                )
+                Spacer(minLength: 0)
+            }
+
+            if !draft.isTorrentIDValid {
                 Text("Enter a valid Torrent ID.")
                     .torrentCoreFont(.caption)
                     .foregroundStyle(TorrentCoreMacTheme.error)
@@ -629,7 +617,9 @@ struct TorrentCoreMacHistoryView: View {
             .foregroundStyle(.secondary)
             Spacer()
             Button("Show Abandoned") {
-                outcomeFilter = TorrentCoreHistoryOutcome.abandoned.rawValue
+                // Outcome Abandoned with From and Through at Any, so the list shows what the count counts (TUI-025).
+                draft.outcome = TorrentCoreHistoryOutcome.abandoned.rawValue
+                draft.range = TorrentCoreMacDateTimeRange()
                 applyFilters()
             }
             .buttonStyle(.link)
@@ -1200,10 +1190,10 @@ struct TorrentCoreMacHistoryView: View {
 
     /// Any applied filter makes an empty result "No Matching History Records" (UI-001 slice 5, B-06).
     private var hasAppliedFilters: Bool {
-        query.torrentID != nil || query.torrentName != nil || query.rejectionReason != nil
-            || query.categoryKey != nil || query.state != nil || query.outcome != nil
-            || query.removed != nil || query.fromDate != nil || query.toDate != nil
+        filters != TorrentCoreMacHistoryFilters()
     }
+
+    private var query: TorrentCoreHistoryQuery { filters.query }
 
     private var sortedItems: [TorrentCoreMacHistoryTableItem] {
         (session.history.value ?? [])
@@ -1283,20 +1273,20 @@ struct TorrentCoreMacHistoryView: View {
         uniqueOptions(
             (session.historyFilterOptions.value?.categoryKeys ?? [])
                 + (session.history.value ?? []).compactMap(\.categoryKey),
-            preserving: categoryFilter
+            preserving: draft.categoryKey
         )
     }
 
     private var historyRejectionReasons: [String] {
         uniqueOptions((session.historyFilterOptions.value?.rejectionReasons ?? [])
-            + (session.history.value ?? []).compactMap { $0.payloadRejection?.reason }, preserving: rejectionReasonFilter)
+            + (session.history.value ?? []).compactMap { $0.payloadRejection?.reason }, preserving: draft.rejectionReason)
     }
 
     private var historyStateOptions: [String] {
         uniqueOptions(
             (session.historyFilterOptions.value?.states ?? [])
                 + (session.history.value ?? []).compactMap(\.latestTorrentState),
-            preserving: stateFilter
+            preserving: draft.state
         )
     }
 
@@ -1350,21 +1340,8 @@ struct TorrentCoreMacHistoryView: View {
     }
 
     private func applyFilters() {
-        guard isTorrentIDFilterValid else { return }
-        let outcome = outcomeFilter.isEmpty
-            ? nil
-            : TorrentCoreHistoryOutcome(rawValue: outcomeFilter)
-        query = TorrentCoreHistoryQuery(
-            torrentID: UUID(uuidString: normalizedTorrentIDFilter),
-            torrentName: nameFilter.nilIfBlank,
-            rejectionReason: rejectionReasonFilter.nilIfBlank,
-            categoryKey: categoryFilter.nilIfBlank,
-            state: stateFilter.nilIfBlank,
-            outcome: outcome,
-            fromDate: includesFromDate ? Self.dateOnlyFormatter.string(from: fromDate) : nil,
-            toDate: includesToDate ? Self.dateOnlyFormatter.string(from: toDate) : nil,
-            take: 500
-        )
+        guard draft.isTorrentIDValid else { return }
+        filters = draft
         pageIndex = 0
         selectedHistoryKey = nil
         selectedTorrentID = nil
@@ -1372,38 +1349,13 @@ struct TorrentCoreMacHistoryView: View {
         contextChanged()
     }
 
-    private var normalizedTorrentIDFilter: String {
-        torrentIDFilterInput.trimmingCharacters(in: .whitespacesAndNewlines)
-    }
-
-    private var isTorrentIDFilterValid: Bool {
-        normalizedTorrentIDFilter.isEmpty || UUID(uuidString: normalizedTorrentIDFilter) != nil
-    }
-
     private func clearFilters() {
-        nameFilter = ""
-        categoryFilter = ""
-        stateFilter = ""
-        outcomeFilter = ""
-        rejectionReasonFilter = ""
-        torrentIDFilterInput = ""
-        includesFromDate = false
-        includesToDate = false
+        draft = TorrentCoreMacHistoryFilters()
         applyFilters()
     }
 
     private func resetFilters() {
-        let defaults = Self.defaultQuery
-        nameFilter = defaults.torrentName ?? ""
-        categoryFilter = defaults.categoryKey ?? ""
-        stateFilter = defaults.state ?? ""
-        outcomeFilter = defaults.outcome?.rawValue ?? ""
-        rejectionReasonFilter = defaults.rejectionReason ?? ""
-        torrentIDFilterInput = ""
-        includesFromDate = defaults.fromDate != nil
-        includesToDate = defaults.toDate != nil
-        fromDate = Self.dateOnlyFormatter.date(from: defaults.fromDate ?? "") ?? Date()
-        toDate = Self.dateOnlyFormatter.date(from: defaults.toDate ?? "") ?? Date()
+        draft = .defaultFilters()
         applyFilters()
     }
 
@@ -1497,14 +1449,6 @@ struct TorrentCoreMacHistoryView: View {
     private func yesNo(_ value: Bool) -> String {
         value ? "Yes" : "No"
     }
-
-    private static let dateOnlyFormatter: DateFormatter = {
-        let formatter = DateFormatter()
-        formatter.calendar = Calendar(identifier: .gregorian)
-        formatter.locale = Locale(identifier: "en_US_POSIX")
-        formatter.dateFormat = "yyyy-MM-dd"
-        return formatter
-    }()
 }
 
 private extension String {

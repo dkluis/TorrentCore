@@ -39,7 +39,7 @@ public sealed class TorrentApiTests
 
         Assert.NotNull(hostStatus);
         Assert.Equal(ServiceApiContract.CurrentVersion, hostStatus.ApiVersion);
-        Assert.Equal("1.1.0", hostStatus.ServiceVersion);
+        Assert.Equal("1.2.0", hostStatus.ServiceVersion);
         Assert.Matches("^[0-9a-f]{40}$", hostStatus.ServiceBuild);
         Assert.Equal("TorrentCore.Service", hostStatus.ServiceName);
         Assert.Equal("Fake", hostStatus.EngineRuntime);
@@ -394,6 +394,19 @@ public sealed class TorrentApiTests
             "api/history?fromDate=2026-05-23&toDate=2026-05-23");
         Assert.NotNull(updatedOnMay23);
         Assert.Equal([firstTorrent.TorrentId], updatedOnMay23.Select(item => item.TorrentId).ToArray());
+
+        // UI-001 slice 6: time bounds are inclusive and exact to the second.
+        static string Utc(DateTimeOffset value) =>
+            value.UtcDateTime.ToString("yyyy-MM-ddTHH:mm:ssZ", System.Globalization.CultureInfo.InvariantCulture);
+        var afterSecond = await httpClient.GetFromJsonAsync<IReadOnlyList<TorrentHistorySummaryDto>>(
+            $"api/history?fromUtc={Utc(may21.AddSeconds(1))}&toUtc={Utc(may22)}");
+        Assert.NotNull(afterSecond);
+        Assert.Equal([thirdTorrent.TorrentId], afterSecond.Select(item => item.TorrentId).ToArray());
+
+        var beforeThird = await httpClient.GetFromJsonAsync<IReadOnlyList<TorrentHistorySummaryDto>>(
+            $"api/history?fromUtc={Utc(may21)}&toUtc={Utc(may22.AddSeconds(-1))}");
+        Assert.NotNull(beforeThird);
+        Assert.Equal([secondTorrent.TorrentId], beforeThird.Select(item => item.TorrentId).ToArray());
 
         var limited = await httpClient.GetFromJsonAsync<IReadOnlyList<TorrentHistorySummaryDto>>("api/history?take=1");
         Assert.NotNull(limited);

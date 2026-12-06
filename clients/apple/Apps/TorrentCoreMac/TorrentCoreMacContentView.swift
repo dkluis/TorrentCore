@@ -119,10 +119,16 @@ struct TorrentCoreMacContentView: View {
     @State private var selectedTorrentID: UUID?
     @State private var isTorrentInspectorPresented = false
     @State private var isAddMagnetPresented = false
-    @State private var historyQuery = TorrentCoreMacHistoryView.defaultQuery
+    // Table state kept on leaving a view and coming back; filters are also saved across restarts (UI-001 slice 6, B-08).
+    @State private var torrentFilters = TorrentCoreMacTorrentFilters.saved()
+    @State private var torrentsPageIndex = 0
+    @State private var historyFilters = TorrentCoreMacHistoryFilters.saved()
+    @State private var historyPageIndex = 0
+    @State private var logFilters = TorrentCoreMacLogFilters.saved()
+    @State private var logsPageIndex = 0
+    @State private var serviceSettingsGroup = TorrentCoreMacServiceSettingsView.SettingsGroup.downloads
     @State private var selectedHistoryTorrentID: UUID?
     @State private var isHistoryInspectorPresented = false
-    @State private var logQuery = TorrentCoreMacLogsView.defaultQuery
     @State private var selectedLogID: Int64?
     @State private var isLogInspectorPresented = false
     @State private var serviceSettingsDirty = false
@@ -154,6 +160,9 @@ struct TorrentCoreMacContentView: View {
                 storedDestination = newValue.rawValue
                 updateFeatureContext()
             }
+            .onChange(of: torrentFilters) { _, value in value.save() }
+            .onChange(of: historyFilters) { _, value in value.save() }
+            .onChange(of: logFilters) { _, value in value.save() }
             .alert(
                 "Couldn’t Load Settings",
                 isPresented: loadErrorPresented
@@ -330,6 +339,8 @@ struct TorrentCoreMacContentView: View {
         case .torrents:
             TorrentCoreMacTorrentsView(
                 session: session,
+                filters: $torrentFilters,
+                pageIndex: $torrentsPageIndex,
                 selectedTorrentID: $selectedTorrentID,
                 isInspectorPresented: $isTorrentInspectorPresented,
                 contextChanged: updateFeatureContext,
@@ -339,7 +350,8 @@ struct TorrentCoreMacContentView: View {
         case .history:
             TorrentCoreMacHistoryView(
                 session: session,
-                query: $historyQuery,
+                filters: $historyFilters,
+                pageIndex: $historyPageIndex,
                 selectedTorrentID: $selectedHistoryTorrentID,
                 isInspectorPresented: $isHistoryInspectorPresented,
                 contextChanged: updateFeatureContext,
@@ -348,7 +360,8 @@ struct TorrentCoreMacContentView: View {
         case .logs:
             TorrentCoreMacLogsView(
                 session: session,
-                query: $logQuery,
+                filters: $logFilters,
+                pageIndex: $logsPageIndex,
                 selectedLogID: $selectedLogID,
                 isInspectorPresented: $isLogInspectorPresented,
                 contextChanged: updateFeatureContext,
@@ -358,6 +371,7 @@ struct TorrentCoreMacContentView: View {
         case .serviceSettings:
             TorrentCoreMacServiceSettingsView(
                 session: session,
+                selectedGroup: $serviceSettingsGroup,
                 dirtyChanged: { serviceSettingsDirty = $0 },
                 registerLeaveActions: { save, discard in
                     saveServiceSettings = save
@@ -761,13 +775,13 @@ struct TorrentCoreMacContentView: View {
             }
         case .history:
             session.setContext(.history(
-                query: historyQuery,
+                query: historyFilters.query,
                 selectedTorrentID: isHistoryInspectorPresented
                     ? selectedHistoryTorrentID
                     : nil
             ))
         case .logs:
-            session.setContext(.logs(logQuery))
+            session.setContext(.logs(logFilters.query))
         case .serviceSettings:
             session.setContext(.serviceSettings)
         }
@@ -796,14 +810,16 @@ struct TorrentCoreMacContentView: View {
     }
 
     private func showHistory(_ torrentID: UUID) {
-        historyQuery = TorrentCoreHistoryQuery(torrentID: torrentID, take: 500)
+        historyFilters = TorrentCoreMacHistoryFilters(torrentID: torrentID.uuidString)
+        historyPageIndex = 0
         selectedHistoryTorrentID = torrentID
         isHistoryInspectorPresented = true
         destination = .history
     }
 
     private func showLogs(_ torrentID: UUID) {
-        logQuery = TorrentCoreLogQuery(take: 1_000, torrentID: torrentID)
+        logFilters = TorrentCoreMacLogFilters(torrentID: torrentID.uuidString)
+        logsPageIndex = 0
         selectedLogID = nil
         isLogInspectorPresented = false
         destination = .logs
