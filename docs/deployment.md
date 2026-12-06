@@ -18,6 +18,11 @@ Service, WebUI2, and Native UI each have their own version and build (operator, 
 an enhancement raises the minor version and a bug fix the patch version. Build `16` was the first release without the
 legacy WebUI; `1.0.0` build `17` was the last shared Service/WebUI2 identity.
 
+Ship Service and Native together when the Service adds a response field. Native's generated API client is built from
+`openapi.json`, which marks many data shapes as allowing no unknown fields, so an older Native fails to read a newer
+Service's reply for that shape (seen on Test 2026-12-06: Native `1.6.0` could not open Trackers against Service `1.3.0`,
+which adds the tracker `Address`). A newer Native reads an older Service's reply when the new field is optional.
+
 Launch agent labels:
 
 - `com.torrentcore.service`
