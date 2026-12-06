@@ -226,42 +226,39 @@ struct TorrentCoreMacContentView: View {
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
-        .toolbar(id: "TorrentCore.MainToolbar.v7") {
-            ToolbarItem(id: "navigationSidebar", placement: .navigation) {
+        // A plain toolbar, as TVMaze's: AppKit saves and checks the layout only of a customisable toolbar, and the
+        // table views add their own Sort, Columns, and Export items (UI-001 slice 5).
+        .toolbar {
+            ToolbarItem(placement: .navigation) {
                 navigationSidebarButton
             }
 
-            ToolbarItem(id: "addMagnet", placement: .navigation) {
+            ToolbarItem(placement: .navigation) {
                 addMagnetButton
             }
-            .customizationBehavior(.reorderable)
 
-            ToolbarItem(id: "refresh", placement: .navigation) {
+            ToolbarItem(placement: .navigation) {
                 manualRefreshButton
             }
-            .customizationBehavior(.reorderable)
 
-            ToolbarItem(id: "autoRefresh", placement: .secondaryAction) {
+            ToolbarItem(placement: .secondaryAction) {
                 refreshMenu
             }
 
-            // Pause and Resume stay in the toolbar and are hidden outside Torrents: inserting and removing items in a
-            // customisable toolbar makes AppKit warn that the saved configuration may go out of sync (UI-001 slice 4).
-            ToolbarItem(id: "pauseTorrent", placement: .secondaryAction) {
+            ToolbarItem(placement: .secondaryAction) {
                 pauseTorrentButton
             }
             .hidden(destination != .torrents)
 
-            ToolbarItem(id: "resumeTorrent", placement: .secondaryAction) {
+            ToolbarItem(placement: .secondaryAction) {
                 resumeTorrentButton
             }
             .hidden(destination != .torrents)
 
-            ToolbarItem(id: "torrentInspector", placement: .primaryAction) {
+            ToolbarItem(placement: .primaryAction) {
                 inspectorButton
             }
             .hidden(!isInspectorControlAvailable)
-
         }
         .frame(minWidth: 1_000, minHeight: 650)
         .background {
@@ -336,7 +333,6 @@ struct TorrentCoreMacContentView: View {
                 selectedTorrentID: $selectedTorrentID,
                 isInspectorPresented: $isTorrentInspectorPresented,
                 contextChanged: updateFeatureContext,
-                addMagnet: { isAddMagnetPresented = true },
                 showHistory: showHistory,
                 showLogs: showLogs
             )
@@ -413,18 +409,62 @@ struct TorrentCoreMacContentView: View {
         )
     }
 
+    /// The one Refresh (⌘R): it turns into a spinner while the open view loads (UI-001 slice 5, B-07).
+    @ViewBuilder
     private var manualRefreshButton: some View {
-        Button {
-            Task {
-                await session.refresh()
+        if isVisibleViewRefreshing {
+            ProgressView()
+                .controlSize(.small)
+                .help("Refreshing \(destination.title)…")
+                .accessibilityIdentifier("toolbar.refreshing")
+        } else {
+            Button {
+                Task {
+                    await session.refresh()
+                }
+            } label: {
+                Label("Refresh", systemImage: "arrow.clockwise")
             }
-        } label: {
-            Label("Refresh", systemImage: "arrow.clockwise")
+            .keyboardShortcut("r", modifiers: .command)
+            .disabled(!canRefreshVisibleView)
+            .accessibilityIdentifier("toolbar.refresh")
+            .help("Refresh \(destination.title)")
         }
-        .keyboardShortcut("r", modifiers: .command)
-        .disabled(session.activeProfile == nil || !isLoaded)
-        .accessibilityIdentifier("toolbar.refresh")
-        .help("Refresh \(destination.title)")
+    }
+
+    /// Refresh is unavailable without a connection and while Service Settings has unsaved edits (Native UI Baseline).
+    private var canRefreshVisibleView: Bool {
+        session.activeProfile != nil
+            && isLoaded
+            && !(destination == .serviceSettings && serviceSettingsDirty)
+    }
+
+    /// The load state of the open view's data; Connection has none of its own.
+    private var visibleViewPhase: TorrentCoreFeaturePhase? {
+        switch destination {
+        case .dashboard: session.hostStatus.phase
+        case .torrents: session.torrents.phase
+        case .history: session.history.phase
+        case .logs: session.logs.phase
+        case .serviceSettings: session.runtimeSettings.phase
+        case .connection: nil
+        }
+    }
+
+    private var isVisibleViewRefreshing: Bool {
+        visibleViewPhase == .loading
+    }
+
+    /// When the open view's data last loaded, for the status bar.
+    private var visibleViewLastRefreshed: Date? {
+        switch destination {
+        case .dashboard: session.hostStatus.lastSuccessfulAt
+        case .torrents: session.torrents.lastSuccessfulAt
+        case .history: session.history.lastSuccessfulAt
+        case .logs: session.logs.lastSuccessfulAt
+        case .serviceSettings: session.runtimeSettings.lastSuccessfulAt
+        case .connection: nil
+        }
     }
 
     private var addMagnetButton: some View {
@@ -586,6 +626,13 @@ struct TorrentCoreMacContentView: View {
             Text(connectionStateLabel)
                 .foregroundStyle(connectionStateColor)
             Spacer(minLength: 0)
+            if let lastRefreshed = visibleViewLastRefreshed {
+                Text("Last refreshed")
+                    .foregroundStyle(.secondary)
+                Text(TorrentCoreDisplayFormatter.timestamp(lastRefreshed))
+                    .monospacedDigit()
+                    .accessibilityIdentifier("status.lastRefreshed")
+            }
         }
         .torrentCoreFont(.caption)
         .lineLimit(1)
@@ -595,7 +642,7 @@ struct TorrentCoreMacContentView: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(.bar)
         .accessibilityElement(children: .combine)
-        .accessibilityLabel("\(connectionName), \(connectionAddress), \(connectionStateLabel)")
+        .accessibilityLabel(connectionStatusAccessibilityLabel)
         .accessibilityIdentifier("status.connection")
     }
 
@@ -635,6 +682,12 @@ struct TorrentCoreMacContentView: View {
                 toolbarActionError = TorrentCoreMacErrorPresenter.message(error)
             }
         }
+    }
+
+    private var connectionStatusAccessibilityLabel: String {
+        let connection = "\(connectionName), \(connectionAddress), \(connectionStateLabel)"
+        guard let lastRefreshed = visibleViewLastRefreshed else { return connection }
+        return "\(connection), last refreshed \(TorrentCoreDisplayFormatter.timestamp(lastRefreshed))"
     }
 
     private var connectionName: String {

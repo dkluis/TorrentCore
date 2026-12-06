@@ -88,11 +88,6 @@ enum TorrentCoreMacText {
         scale == 1 ? nil : .system(size: bodyPointSize * scale)
     }
 
-    /// Font used to measure column content. Column widths never change with the text size, so it stays at Standard.
-    static var columnMeasurementFont: NSFont {
-        NSFont.systemFont(ofSize: NSFont.systemFontSize)
-    }
-
     /// Buttons, pickers, and fields follow the text size in the control sizes macOS offers.
     static func controlSize(for textSize: TorrentCoreTextSize) -> ControlSize {
         switch textSize {
@@ -273,7 +268,6 @@ struct TorrentCoreMacMetric: View {
 
 struct TorrentCoreMacProcessingPausedOverlay: View {
     let hostStatus: TorrentCoreHostStatus
-    let refresh: () -> Void
 
     var body: some View {
         ZStack {
@@ -297,12 +291,6 @@ struct TorrentCoreMacProcessingPausedOverlay: View {
                         .torrentCoreFont(.caption)
                         .foregroundStyle(.secondary)
                 }
-                Button {
-                    refresh()
-                } label: {
-                    Label("Refresh", systemImage: "arrow.clockwise")
-                }
-                .keyboardShortcut("r", modifiers: .command)
             }
             .padding(28)
         }
@@ -528,5 +516,19 @@ struct TorrentCoreMacCopyableDetailRow: View {
             }
             copied = false
         }
+    }
+}
+
+/// ⌘R inside a sheet, where the main toolbar's Refresh cannot be reached; it has no button of its own, as the baseline
+/// keeps Refresh in the toolbar only (UI-001 slice 5, B-07).
+struct TorrentCoreMacRefreshShortcut: View {
+    let action: () -> Void
+
+    var body: some View {
+        Button("Refresh Sheet", action: action)
+            .keyboardShortcut("r", modifiers: .command)
+            .opacity(0)
+            .frame(width: 0, height: 0)
+            .accessibilityHidden(true)
     }
 }

@@ -72,11 +72,14 @@ public struct TorrentCoreTorrentFilter: Equatable, Hashable, Sendable {
     }
 }
 
-public enum TorrentCoreTorrentPageSize: Int, CaseIterable, Codable, Hashable, Sendable {
+/// Rows per page in every Native table (Native UI Baseline, Tables; UI-001 slice 5).
+public enum TorrentCoreTablePageSize: Int, CaseIterable, Codable, Hashable, Sendable {
     case twentyFive = 25
     case fifty = 50
     case oneHundred = 100
     case twoHundredFifty = 250
+    case oneThousand = 1_000
+    case fiveThousand = 5_000
 
     public static let defaultValue = Self.twentyFive
 }
@@ -104,7 +107,7 @@ public enum TorrentCorePagination {
     public static func page<Value: Sendable>(
         _ values: [Value],
         index requestedIndex: Int,
-        size: TorrentCoreTorrentPageSize
+        size: TorrentCoreTablePageSize
     ) -> TorrentCoreTorrentPage<Value> {
         let pageCount = max(1, Int(ceil(Double(values.count) / Double(size.rawValue))))
         let pageIndex = min(max(0, requestedIndex), pageCount - 1)

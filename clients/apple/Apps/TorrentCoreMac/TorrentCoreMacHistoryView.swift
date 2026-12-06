@@ -269,7 +269,7 @@ enum TorrentCoreMacHistorySortField: String, CaseIterable, Codable, Identifiable
     }
 }
 
-private enum TorrentCoreMacHistoryColumn: String, CaseIterable, Identifiable {
+private enum TorrentCoreMacHistoryColumn: String, CaseIterable, Identifiable, TorrentCoreMacTableColumn {
     case lastUpdated, name, category, state, outcome, progress, downloaded, total, callback
     case removed, removalReason, callbackFinalResult, dataDeleted, downloadCompleted
     case downloadRootPath, downloadStarted, infoHash, lastActivity, connectedPeers
@@ -333,7 +333,6 @@ struct TorrentCoreMacHistoryView: View {
     @State private var sortDescriptors: [
         TorrentCoreMacSortDescriptor<TorrentCoreMacHistorySortField>
     ]
-    @State private var isSortEditorPresented = false
     @State private var notice: TorrentCoreMacNotice?
     @State private var magnetCopyStatus = TorrentCoreMacMagnetCopyStatus.idle
     @State private var magnetCopyResetTask: Task<Void, Never>?
@@ -419,10 +418,10 @@ struct TorrentCoreMacHistoryView: View {
                     }
                 }
             } else if sortedItems.isEmpty {
-                ContentUnavailableView(
-                    "No History Matches",
-                    systemImage: "line.3.horizontal.decrease.circle",
-                    description: Text("Adjust the history filters and search again.")
+                TorrentCoreMacEmptyResults(
+                    items: "History Records",
+                    form: hasAppliedFilters ? .noMatches : .noRecords,
+                    accessibilityIdentifier: "history.empty"
                 )
             } else {
                 historyTable
@@ -486,9 +485,7 @@ struct TorrentCoreMacHistoryView: View {
         .allowsHitTesting(!isTorrentProcessingPaused)
         .overlay {
             if isTorrentProcessingPaused, let hostStatus = session.hostStatus.value {
-                TorrentCoreMacProcessingPausedOverlay(hostStatus: hostStatus) {
-                    Task { await session.refresh(refreshContext) }
-                }
+                TorrentCoreMacProcessingPausedOverlay(hostStatus: hostStatus)
             }
         }
     }
@@ -656,7 +653,7 @@ struct TorrentCoreMacHistoryView: View {
                 Text(TorrentCoreDisplayFormatter.timestamp($0.summary.lastUpdatedAt))
                     .monospacedDigit()
             }
-            .width(min: 85, ideal: 165)
+            .width(min: TorrentCoreMacTableColumnSizing.minimumWidth, ideal: 165)
             .defaultVisibility(.visible)
             .customizationID("lastUpdated")
 
@@ -666,7 +663,7 @@ struct TorrentCoreMacHistoryView: View {
                 comparator: .localizedStandard
             ) { item in
                 Text(item.name)
-                    .lineLimit(2)
+                    .lineLimit(1)
                     .contextMenu {
                         Button("Inspect History") {
                             selectedHistoryKey = item.id
@@ -681,7 +678,7 @@ struct TorrentCoreMacHistoryView: View {
                     }
                     .accessibilityIdentifier("history.row")
             }
-            .width(min: 130, ideal: 340)
+            .width(min: TorrentCoreMacTableColumnSizing.minimumWidth, ideal: 340)
             .defaultVisibility(.visible)
             .disabledCustomizationBehavior(.visibility)
             .customizationID("name")
@@ -689,21 +686,21 @@ struct TorrentCoreMacHistoryView: View {
             TableColumn(columnTitle(.category), value: \.category, comparator: .localizedStandard) {
                 Text($0.category)
             }
-            .width(min: 55, ideal: 135)
+            .width(min: TorrentCoreMacTableColumnSizing.minimumWidth, ideal: 135)
             .defaultVisibility(.visible)
             .customizationID("category")
 
             TableColumn(columnTitle(.state), value: \.state, comparator: .localizedStandard) {
                 Text(TorrentCoreDisplayFormatter.splitIdentifier($0.state))
             }
-            .width(min: 65, ideal: 160)
+            .width(min: TorrentCoreMacTableColumnSizing.minimumWidth, ideal: 160)
             .defaultVisibility(.visible)
             .customizationID("state")
 
             TableColumn(columnTitle(.outcome), value: \.outcome, comparator: .localizedStandard) {
                 Text($0.outcome)
             }
-            .width(min: 55, ideal: 125)
+            .width(min: TorrentCoreMacTableColumnSizing.minimumWidth, ideal: 125)
             .defaultVisibility(.visible)
             .customizationID("outcome")
 
@@ -711,7 +708,7 @@ struct TorrentCoreMacHistoryView: View {
                 Text(TorrentCoreDisplayFormatter.percent($0.progress))
                     .monospacedDigit()
             }
-            .width(min: 50, ideal: 95)
+            .width(min: TorrentCoreMacTableColumnSizing.minimumWidth, ideal: 95)
             .defaultVisibility(.visible)
             .customizationID("progress")
 
@@ -719,7 +716,7 @@ struct TorrentCoreMacHistoryView: View {
                 Text(TorrentCoreDisplayFormatter.bytes($0.downloaded))
                     .monospacedDigit()
             }
-            .width(min: 65, ideal: 120)
+            .width(min: TorrentCoreMacTableColumnSizing.minimumWidth, ideal: 120)
             .defaultVisibility(.visible)
             .customizationID("downloaded")
 
@@ -727,14 +724,14 @@ struct TorrentCoreMacHistoryView: View {
                 Text(TorrentCoreDisplayFormatter.bytes($0.summary.latestTotalBytes))
                     .monospacedDigit()
             }
-            .width(min: 65, ideal: 120)
+            .width(min: TorrentCoreMacTableColumnSizing.minimumWidth, ideal: 120)
             .defaultVisibility(.visible)
             .customizationID("total")
 
             TableColumn(columnTitle(.callback), value: \.callback, comparator: .localizedStandard) {
                 Text(TorrentCoreDisplayFormatter.splitIdentifier($0.callback))
             }
-            .width(min: 75, ideal: 190)
+            .width(min: TorrentCoreMacTableColumnSizing.minimumWidth, ideal: 190)
             .defaultVisibility(.visible)
             .customizationID("callback")
             }
@@ -743,13 +740,13 @@ struct TorrentCoreMacHistoryView: View {
                 TableColumn(columnTitle(.rejectionReason), value: \TorrentCoreMacHistoryTableItem.rejectionReason, comparator: .localizedStandard) {
                     Text(TorrentCoreDisplayFormatter.splitIdentifier($0.rejectionReason))
                 }
-                .width(min: 130, ideal: 190)
+                .width(min: TorrentCoreMacTableColumnSizing.minimumWidth, ideal: 190)
                 .defaultVisibility(.hidden)
                 .customizationID("rejectionReason")
                 TableColumn(columnTitle(.rejectionPhase), value: \TorrentCoreMacHistoryTableItem.rejectionPhase, comparator: .localizedStandard) {
                     Text(TorrentCoreDisplayFormatter.splitIdentifier($0.rejectionPhase))
                 }
-                .width(min: 130, ideal: 190)
+                .width(min: TorrentCoreMacTableColumnSizing.minimumWidth, ideal: 190)
                 .defaultVisibility(.hidden)
                 .customizationID("rejectionPhase")
             }
@@ -762,7 +759,7 @@ struct TorrentCoreMacHistoryView: View {
                     Text(TorrentCoreDisplayFormatter.timestamp($0.summary.removedAt))
                         .monospacedDigit()
                 }
-                .width(min: 85, ideal: 165)
+                .width(min: TorrentCoreMacTableColumnSizing.minimumWidth, ideal: 165)
                 .defaultVisibility(.visible)
                 .customizationID("removed")
 
@@ -772,23 +769,23 @@ struct TorrentCoreMacHistoryView: View {
                     comparator: .localizedStandard
                 ) {
                     Text($0.removalReason)
-                        .lineLimit(2)
+                        .lineLimit(1)
                 }
-                .width(min: 70, ideal: 280)
+                .width(min: TorrentCoreMacTableColumnSizing.minimumWidth, ideal: 280)
                 .defaultVisibility(.visible)
                 .customizationID("removalReason")
 
                 TableColumn(columnTitle(.callbackFinalResult), value: \.callbackFinalResult, comparator: .localizedStandard) {
                     Text(TorrentCoreDisplayFormatter.operatorValue($0.summary.completionCallbackFinalResult))
                 }
-                .width(min: 135, ideal: 200)
+                .width(min: TorrentCoreMacTableColumnSizing.minimumWidth, ideal: 200)
                 .defaultVisibility(.hidden)
                 .customizationID("callbackFinalResult")
 
                 TableColumn(columnTitle(.dataDeleted), value: \.dataDeleted) {
                     Text(yesNo($0.summary.dataDeleted))
                 }
-                .width(min: 90, ideal: 110)
+                .width(min: TorrentCoreMacTableColumnSizing.minimumWidth, ideal: 110)
                 .defaultVisibility(.hidden)
                 .customizationID("dataDeleted")
 
@@ -800,9 +797,9 @@ struct TorrentCoreMacHistoryView: View {
 
                 TableColumn(columnTitle(.downloadRootPath), value: \.downloadRootPath, comparator: .localizedStandard) {
                     Text(TorrentCoreDisplayFormatter.operatorValue($0.summary.downloadRootPath))
-                        .lineLimit(2)
+                        .lineLimit(1)
                 }
-                .width(min: 180, ideal: 320)
+                .width(min: TorrentCoreMacTableColumnSizing.minimumWidth, ideal: 320)
                 .defaultVisibility(.hidden)
                 .customizationID("downloadRootPath")
 
@@ -815,7 +812,7 @@ struct TorrentCoreMacHistoryView: View {
                 TableColumn(columnTitle(.infoHash), value: \.infoHash, comparator: .localizedStandard) {
                     Text(TorrentCoreDisplayFormatter.operatorValue($0.summary.infoHash))
                 }
-                .width(min: 220, ideal: 300)
+                .width(min: TorrentCoreMacTableColumnSizing.minimumWidth, ideal: 300)
                 .defaultVisibility(.hidden)
                 .customizationID("infoHash")
             }
@@ -830,50 +827,50 @@ struct TorrentCoreMacHistoryView: View {
                 TableColumn(columnTitle(.connectedPeers), value: \.connectedPeers) {
                     Text($0.connectedPeers.formatted()).monospacedDigit()
                 }
-                .width(min: 100, ideal: 120)
+                .width(min: TorrentCoreMacTableColumnSizing.minimumWidth, ideal: 120)
                 .defaultVisibility(.hidden)
                 .customizationID("connectedPeers")
 
                 TableColumn(columnTitle(.downloadRate), value: \.downloadRate) {
                     Text(TorrentCoreDisplayFormatter.rate($0.downloadRate)).monospacedDigit()
                 }
-                .width(min: 100, ideal: 125)
+                .width(min: TorrentCoreMacTableColumnSizing.minimumWidth, ideal: 125)
                 .defaultVisibility(.hidden)
                 .customizationID("downloadRate")
 
                 TableColumn(columnTitle(.errorMessage), value: \.errorMessage, comparator: .localizedStandard) {
                     Text(TorrentCoreDisplayFormatter.operatorValue($0.summary.latestErrorMessage))
-                        .lineLimit(2)
+                        .lineLimit(1)
                 }
-                .width(min: 180, ideal: 300)
+                .width(min: TorrentCoreMacTableColumnSizing.minimumWidth, ideal: 300)
                 .defaultVisibility(.hidden)
                 .customizationID("errorMessage")
 
                 TableColumn(columnTitle(.trackerCount), value: \.trackerCount) {
                     Text($0.trackerCount.formatted()).monospacedDigit()
                 }
-                .width(min: 85, ideal: 105)
+                .width(min: TorrentCoreMacTableColumnSizing.minimumWidth, ideal: 105)
                 .defaultVisibility(.hidden)
                 .customizationID("trackerCount")
 
                 TableColumn(columnTitle(.uploadRate), value: \.uploadRate) {
                     Text(TorrentCoreDisplayFormatter.rate($0.uploadRate)).monospacedDigit()
                 }
-                .width(min: 90, ideal: 115)
+                .width(min: TorrentCoreMacTableColumnSizing.minimumWidth, ideal: 115)
                 .defaultVisibility(.hidden)
                 .customizationID("uploadRate")
 
                 TableColumn(columnTitle(.uploaded), value: \.uploaded) {
                     Text(TorrentCoreDisplayFormatter.bytes($0.uploaded)).monospacedDigit()
                 }
-                .width(min: 85, ideal: 115)
+                .width(min: TorrentCoreMacTableColumnSizing.minimumWidth, ideal: 115)
                 .defaultVisibility(.hidden)
                 .customizationID("uploaded")
 
                 TableColumn(columnTitle(.waitReason), value: \.waitReason, comparator: .localizedStandard) {
                     Text($0.waitReason.isEmpty ? TorrentCoreDisplayFormatter.missing : $0.waitReason)
                 }
-                .width(min: 130, ideal: 200)
+                .width(min: TorrentCoreMacTableColumnSizing.minimumWidth, ideal: 200)
                 .defaultVisibility(.hidden)
                 .customizationID("waitReason")
 
@@ -892,14 +889,14 @@ struct TorrentCoreMacHistoryView: View {
                 ) {
                     Text($0.removalKind.isEmpty ? TorrentCoreDisplayFormatter.missing : $0.removalKind)
                 }
-                .width(min: 130, ideal: 220)
+                .width(min: TorrentCoreMacTableColumnSizing.minimumWidth, ideal: 220)
                 .defaultVisibility(.hidden)
                 .customizationID("removalKind")
 
                 TableColumn(columnTitle(.removedByCleanup), value: \.removedByCleanup) {
                     Text(yesNo($0.summary.removedByCleanupPolicy))
                 }
-                .width(min: 125, ideal: 150)
+                .width(min: TorrentCoreMacTableColumnSizing.minimumWidth, ideal: 150)
                 .defaultVisibility(.hidden)
                 .customizationID("removedByCleanup")
 
@@ -913,14 +910,14 @@ struct TorrentCoreMacHistoryView: View {
                     Text(TorrentCoreDisplayFormatter.timestamp($0.summary.submittedAt))
                         .monospacedDigit()
                 }
-                .width(min: 135, ideal: 165)
+                .width(min: TorrentCoreMacTableColumnSizing.minimumWidth, ideal: 165)
                 .defaultVisibility(.hidden)
                 .customizationID("submitted")
 
                 TableColumn(columnTitle(.torrentID), value: \.torrentID, comparator: .localizedStandard) {
                     Text(TorrentCoreDisplayFormatter.operatorValue($0.summary.torrentID?.uuidString))
                 }
-                .width(min: 220, ideal: 285)
+                .width(min: TorrentCoreMacTableColumnSizing.minimumWidth, ideal: 285)
                 .defaultVisibility(.hidden)
                 .customizationID("torrentID")
             }
@@ -946,7 +943,7 @@ struct TorrentCoreMacHistoryView: View {
             Text(TorrentCoreDisplayFormatter.timestamp($0[keyPath: displayValue]))
                 .monospacedDigit()
         }
-        .width(min: 135, ideal: 165)
+        .width(min: TorrentCoreMacTableColumnSizing.minimumWidth, ideal: 165)
         .defaultVisibility(.hidden)
         .customizationID(column.id)
     }
@@ -961,58 +958,29 @@ struct TorrentCoreMacHistoryView: View {
     }
 
     private var sortButton: some View {
-        Button("Sort", systemImage: "arrow.up.arrow.down") {
-            isSortEditorPresented.toggle()
-        }
-        .popover(isPresented: $isSortEditorPresented, arrowEdge: .top) {
-            TorrentCoreMacSortEditor(
-                descriptors: $sortDescriptors,
-                defaultDescriptors: Self.defaultSortDescriptors,
-                fieldTitle: { $0.title },
-                done: { isSortEditorPresented = false }
-            )
-        }
-        .accessibilityIdentifier("history.sort")
+        TorrentCoreMacSortButton(
+            descriptors: $sortDescriptors,
+            defaultDescriptors: Self.defaultSortDescriptors,
+            fieldTitle: { $0.title },
+            accessibilityIdentifier: "history.sort"
+        )
     }
 
     private var columnsMenu: some View {
-        Menu("Columns", systemImage: "rectangle.3.group") {
-            ForEach(TorrentCoreMacHistoryColumn.allCases) { column in
-                if column.canHide {
-                    Toggle(column.title, isOn: columnVisibility(column))
-                }
-            }
-            Divider()
-            Button("Show All Columns") {
-                for column in TorrentCoreMacHistoryColumn.allCases {
-                    columnCustomization[visibility: column.id] = .visible
-                }
-            }
-            Button("Restore Default Columns") {
-                for column in TorrentCoreMacHistoryColumn.allCases {
-                    columnCustomization[visibility: column.id] = .automatic
-                }
-            }
-            Divider()
-            Button("Reset Table Layout") {
-                columnCustomization = .init()
-            }
-        }
-        .accessibilityIdentifier("history.columns")
+        TorrentCoreMacColumnsMenu<TorrentCoreMacHistoryColumn, TorrentCoreMacHistoryTableItem>(
+            customization: $columnCustomization,
+            accessibilityIdentifier: "history.columns"
+        )
     }
 
     private var exportMenu: some View {
-        Menu("Export", systemImage: "square.and.arrow.up") {
-            Button(selectedHistoryItem == nil ? "Export Selected Row" : "Export Selected Row (1)") {
-                export(.selected)
-            }
-            .disabled(selectedHistoryItem == nil)
-            Button("Export All Results (\(sortedItems.count.formatted()))") {
-                export(.all)
-            }
-            .disabled(sortedItems.isEmpty)
-        }
-        .accessibilityIdentifier("history.export")
+        TorrentCoreMacExportMenu(
+            hasSelection: selectedHistoryItem != nil,
+            resultCount: sortedItems.count,
+            exportSelected: { export(.selected) },
+            exportAll: { export(.all) },
+            accessibilityIdentifier: "history.export"
+        )
     }
 
     /// Column title that follows the Text Size setting.
@@ -1021,24 +989,7 @@ struct TorrentCoreMacHistoryView: View {
     }
 
     private func sortHeaderTitle(_ field: TorrentCoreMacHistorySortField) -> String {
-        guard let index = sortDescriptors.firstIndex(where: { $0.field == field }) else {
-            return field.title
-        }
-        return "\(field.title) \(sortDescriptors[index].descending ? "↓" : "↑")\(index + 1)"
-    }
-
-    private func columnVisibility(_ column: TorrentCoreMacHistoryColumn) -> Binding<Bool> {
-        Binding(
-            get: {
-                let visibility = columnCustomization[visibility: column.id]
-                return visibility == .visible
-                    || (visibility == .automatic && column.isDefaultVisible)
-            },
-            set: { visible in
-                guard column.canHide else { return }
-                columnCustomization[visibility: column.id] = visible ? .visible : .hidden
-            }
-        )
+        torrentCoreMacSortHeaderTitle(field.title, field: field, descriptors: sortDescriptors)
     }
 
     private func export(_ scope: TorrentCoreMacExportScope) {
@@ -1245,6 +1196,13 @@ struct TorrentCoreMacHistoryView: View {
     private func copyableMagnetURI(_ value: String?) -> String? {
         let magnetURI = (value ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
         return magnetURI.isEmpty ? nil : magnetURI
+    }
+
+    /// Any applied filter makes an empty result "No Matching History Records" (UI-001 slice 5, B-06).
+    private var hasAppliedFilters: Bool {
+        query.torrentID != nil || query.torrentName != nil || query.rejectionReason != nil
+            || query.categoryKey != nil || query.state != nil || query.outcome != nil
+            || query.removed != nil || query.fromDate != nil || query.toDate != nil
     }
 
     private var sortedItems: [TorrentCoreMacHistoryTableItem] {

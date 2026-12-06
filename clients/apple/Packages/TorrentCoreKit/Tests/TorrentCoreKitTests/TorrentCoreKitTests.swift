@@ -219,6 +219,12 @@ func durationsShowHoursMinutesSecondsCountingPastADay() {
 }
 
 @Test
+func tablePageSizesMatchTheBaseline() {
+    #expect(TorrentCoreTablePageSize.allCases.map(\.rawValue) == [25, 50, 100, 250, 1_000, 5_000])
+    #expect(TorrentCoreTablePageSize.defaultValue == .twentyFive)
+}
+
+@Test
 func storedCodesShowAsWords() {
     #expect(TorrentCoreDisplayFormatter.codeWords("automatic_cleanup") == "Automatic Cleanup")
     #expect(TorrentCoreDisplayFormatter.codeWords("manual_remove") == "Manual Remove")

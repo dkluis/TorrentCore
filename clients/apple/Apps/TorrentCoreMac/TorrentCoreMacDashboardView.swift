@@ -432,11 +432,6 @@ struct TorrentCoreMacDashboardView: View {
                 ProgressView()
                     .controlSize(.small)
             }
-            if session.activeProfile != nil {
-                Button("Refresh") {
-                    Task { await session.refresh(.dashboard) }
-                }
-            }
         }
         .accessibilityIdentifier("dashboard.empty")
     }

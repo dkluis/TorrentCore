@@ -91,7 +91,7 @@ enum TorrentCoreMacLogSortField: String, CaseIterable, Codable, Identifiable {
     }
 }
 
-private enum TorrentCoreMacLogColumn: String, CaseIterable, Identifiable {
+private enum TorrentCoreMacLogColumn: String, CaseIterable, Identifiable, TorrentCoreMacTableColumn {
     case when, level, category, event, message
     case logEntryID, torrentID, serviceInstanceID, traceID, detailsJSON
 
@@ -158,7 +158,6 @@ struct TorrentCoreMacLogsView: View {
     @State private var sortDescriptors: [
         TorrentCoreMacSortDescriptor<TorrentCoreMacLogSortField>
     ]
-    @State private var isSortEditorPresented = false
     @State private var notice: TorrentCoreMacNotice?
 
     init(
@@ -242,10 +241,10 @@ struct TorrentCoreMacLogsView: View {
                     }
                 }
             } else if sortedLogItems.isEmpty {
-                ContentUnavailableView(
-                    "No Logs Match",
-                    systemImage: "line.3.horizontal.decrease.circle",
-                    description: Text("Adjust the server filters or local search.")
+                TorrentCoreMacEmptyResults(
+                    items: "Log Entries",
+                    form: hasAppliedFiltersOrSearch ? .noMatches : .noRecords,
+                    accessibilityIdentifier: "logs.empty"
                 )
             } else {
                 logTable
@@ -483,7 +482,7 @@ struct TorrentCoreMacLogsView: View {
                 Text(TorrentCoreDisplayFormatter.timestamp($0.log.occurredAt))
                     .monospacedDigit()
             }
-            .width(min: 155, ideal: 175)
+            .width(min: TorrentCoreMacTableColumnSizing.minimumWidth, ideal: 175)
             .defaultVisibility(.visible)
             .customizationID("when")
 
@@ -492,14 +491,14 @@ struct TorrentCoreMacLogsView: View {
                     .foregroundStyle(color(for: $0.log.level))
                     .accessibilityIdentifier("logs.row")
             }
-            .width(min: 95, ideal: 110)
+            .width(min: TorrentCoreMacTableColumnSizing.minimumWidth, ideal: 110)
             .defaultVisibility(.visible)
             .customizationID("level")
 
             TableColumn(columnTitle(.category), value: \.category, comparator: .localizedStandard) {
                 Text($0.category)
             }
-            .width(min: 125, ideal: 155)
+            .width(min: TorrentCoreMacTableColumnSizing.minimumWidth, ideal: 155)
             .defaultVisibility(.visible)
             .customizationID("category")
 
@@ -509,7 +508,7 @@ struct TorrentCoreMacLogsView: View {
                 comparator: .localizedStandard
             ) { item in
                 Text(item.eventType)
-                    .lineLimit(2)
+                    .lineLimit(1)
                     .contextMenu {
                         Button("Inspect Log") {
                             selectedLogID = item.log.logEntryID
@@ -524,15 +523,15 @@ struct TorrentCoreMacLogsView: View {
                         }
                     }
             }
-            .width(min: 180, ideal: 230)
+            .width(min: TorrentCoreMacTableColumnSizing.minimumWidth, ideal: 230)
             .defaultVisibility(.visible)
             .customizationID("event")
 
             TableColumn(columnTitle(.message), value: \.message, comparator: .localizedStandard) {
                 Text($0.message)
-                    .lineLimit(2)
+                    .lineLimit(1)
             }
-            .width(min: 300, ideal: 520)
+            .width(min: TorrentCoreMacTableColumnSizing.minimumWidth, ideal: 520)
             .defaultVisibility(.visible)
             .disabledCustomizationBehavior(.visibility)
             .customizationID("message")
@@ -540,14 +539,14 @@ struct TorrentCoreMacLogsView: View {
             TableColumn(columnTitle(.logEntryID), value: \.logEntryID) {
                 Text($0.logEntryID.formatted()).monospacedDigit()
             }
-            .width(min: 80, ideal: 100)
+            .width(min: TorrentCoreMacTableColumnSizing.minimumWidth, ideal: 100)
             .defaultVisibility(.hidden)
             .customizationID("logEntryID")
 
             TableColumn(columnTitle(.torrentID), value: \.torrentID, comparator: .localizedStandard) {
                 Text(TorrentCoreDisplayFormatter.operatorValue($0.log.torrentID?.uuidString))
             }
-            .width(min: 220, ideal: 285)
+            .width(min: TorrentCoreMacTableColumnSizing.minimumWidth, ideal: 285)
             .defaultVisibility(.hidden)
             .customizationID("torrentID")
 
@@ -558,23 +557,23 @@ struct TorrentCoreMacLogsView: View {
             ) {
                 Text(TorrentCoreDisplayFormatter.operatorValue($0.log.serviceInstanceID?.uuidString))
             }
-            .width(min: 220, ideal: 285)
+            .width(min: TorrentCoreMacTableColumnSizing.minimumWidth, ideal: 285)
             .defaultVisibility(.hidden)
             .customizationID("serviceInstanceID")
 
             TableColumn(columnTitle(.traceID), value: \.traceID, comparator: .localizedStandard) {
                 Text(TorrentCoreDisplayFormatter.operatorValue($0.log.traceID))
             }
-            .width(min: 160, ideal: 240)
+            .width(min: TorrentCoreMacTableColumnSizing.minimumWidth, ideal: 240)
             .defaultVisibility(.hidden)
             .customizationID("traceID")
 
             TableColumn(columnTitle(.detailsJSON), value: \.detailsJSON, comparator: .localizedStandard) {
                 Text(TorrentCoreDisplayFormatter.operatorValue($0.log.detailsJSON))
                     .torrentCoreFont(.body, monospaced: true)
-                    .lineLimit(2)
+                    .lineLimit(1)
             }
-            .width(min: 220, ideal: 420)
+            .width(min: TorrentCoreMacTableColumnSizing.minimumWidth, ideal: 420)
             .defaultVisibility(.hidden)
             .customizationID("detailsJSON")
         }
@@ -591,58 +590,29 @@ struct TorrentCoreMacLogsView: View {
     }
 
     private var sortButton: some View {
-        Button("Sort", systemImage: "arrow.up.arrow.down") {
-            isSortEditorPresented.toggle()
-        }
-        .popover(isPresented: $isSortEditorPresented, arrowEdge: .top) {
-            TorrentCoreMacSortEditor(
-                descriptors: $sortDescriptors,
-                defaultDescriptors: Self.defaultSortDescriptors,
-                fieldTitle: { $0.title },
-                done: { isSortEditorPresented = false }
-            )
-        }
-        .accessibilityIdentifier("logs.sort")
+        TorrentCoreMacSortButton(
+            descriptors: $sortDescriptors,
+            defaultDescriptors: Self.defaultSortDescriptors,
+            fieldTitle: { $0.title },
+            accessibilityIdentifier: "logs.sort"
+        )
     }
 
     private var columnsMenu: some View {
-        Menu("Columns", systemImage: "rectangle.3.group") {
-            ForEach(TorrentCoreMacLogColumn.allCases) { column in
-                if column.canHide {
-                    Toggle(column.title, isOn: columnVisibility(column))
-                }
-            }
-            Divider()
-            Button("Show All Columns") {
-                for column in TorrentCoreMacLogColumn.allCases {
-                    columnCustomization[visibility: column.id] = .visible
-                }
-            }
-            Button("Restore Default Columns") {
-                for column in TorrentCoreMacLogColumn.allCases {
-                    columnCustomization[visibility: column.id] = .automatic
-                }
-            }
-            Divider()
-            Button("Reset Table Layout") {
-                columnCustomization = .init()
-            }
-        }
-        .accessibilityIdentifier("logs.columns")
+        TorrentCoreMacColumnsMenu<TorrentCoreMacLogColumn, TorrentCoreMacLogTableItem>(
+            customization: $columnCustomization,
+            accessibilityIdentifier: "logs.columns"
+        )
     }
 
     private var exportMenu: some View {
-        Menu("Export", systemImage: "square.and.arrow.up") {
-            Button(selectedLog == nil ? "Export Selected Row" : "Export Selected Row (1)") {
-                export(.selected)
-            }
-            .disabled(selectedLog == nil)
-            Button("Export All Results (\(sortedLogItems.count.formatted()))") {
-                export(.all)
-            }
-            .disabled(sortedLogItems.isEmpty)
-        }
-        .accessibilityIdentifier("logs.export")
+        TorrentCoreMacExportMenu(
+            hasSelection: selectedLog != nil,
+            resultCount: sortedLogItems.count,
+            exportSelected: { export(.selected) },
+            exportAll: { export(.all) },
+            accessibilityIdentifier: "logs.export"
+        )
     }
 
     /// Column title that follows the Text Size setting.
@@ -651,24 +621,7 @@ struct TorrentCoreMacLogsView: View {
     }
 
     private func sortHeaderTitle(_ field: TorrentCoreMacLogSortField) -> String {
-        guard let index = sortDescriptors.firstIndex(where: { $0.field == field }) else {
-            return field.title
-        }
-        return "\(field.title) \(sortDescriptors[index].descending ? "↓" : "↑")\(index + 1)"
-    }
-
-    private func columnVisibility(_ column: TorrentCoreMacLogColumn) -> Binding<Bool> {
-        Binding(
-            get: {
-                let visibility = columnCustomization[visibility: column.id]
-                return visibility == .visible
-                    || (visibility == .automatic && column.isDefaultVisible)
-            },
-            set: { visible in
-                guard column.canHide else { return }
-                columnCustomization[visibility: column.id] = visible ? .visible : .hidden
-            }
-        )
+        torrentCoreMacSortHeaderTitle(field.title, field: field, descriptors: sortDescriptors)
     }
 
     private func export(_ scope: TorrentCoreMacExportScope) {
@@ -797,6 +750,14 @@ struct TorrentCoreMacLogsView: View {
             .compactMap { $0 }
             .contains { $0.localizedCaseInsensitiveContains(searchText) }
         }
+    }
+
+    /// Any applied filter or search makes an empty result "No Matching Log Entries" (UI-001 slice 5, B-06).
+    private var hasAppliedFiltersOrSearch: Bool {
+        query.level != nil || query.category != nil || query.eventType != nil
+            || query.torrentID != nil || query.serviceInstanceID != nil
+            || query.fromUTC != nil || query.toUTC != nil
+            || !searchText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
 
     private var sortedLogItems: [TorrentCoreMacLogTableItem] {

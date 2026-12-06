@@ -100,7 +100,8 @@ func tablePagingClampsBoundariesAndReportsTheDisplayedRange() {
     #expect(TorrentCoreMacTableSupport.clampedPageIndex(99, count: 61, size: 25) == 2)
     #expect(TorrentCoreMacTableSupport.resultRangeLabel(count: 61, pageIndex: 2, pageSize: 25) == "51–61 of 61")
     #expect(TorrentCoreMacTableSupport.resultRangeLabel(count: 0, pageIndex: 4, pageSize: 25) == "0 results")
-    #expect(TorrentCoreMacTableSupport.pageSizes == [25, 50, 100, 250])
+    #expect(TorrentCoreMacTableSupport.pageSizes == [25, 50, 100, 250, 1_000, 5_000])
+    #expect(TorrentCoreMacTableSupport.defaultPageSize == 25)
 }
 
 @Test
@@ -393,4 +394,41 @@ func nativeViewsUseSharedValueFormattersInsteadOfOwnPlaceholdersAndUnits() throw
         violations.isEmpty,
         "Use TorrentCoreDisplayFormatter: \(violations.joined(separator: "; "))"
     )
+}
+
+@Test
+func refreshLivesInTheMainToolbarAndColumnsKeepTheSharedMinimum() throws {
+    // UI-001 slice 5: Refresh is the main toolbar's only (sheets use the button-less ⌘R shortcut); the main toolbar is
+    // plain, as TVMaze's, so AppKit keeps no saved layout for it; every column's minimum is the shared 16 pt.
+    let appFolder = URL(fileURLWithPath: #filePath)
+        .deletingLastPathComponent()
+        .deletingLastPathComponent()
+        .deletingLastPathComponent()
+        .appendingPathComponent("Apps/TorrentCoreMac", isDirectory: true)
+    let files = try FileManager.default.contentsOfDirectory(at: appFolder, includingPropertiesForKeys: nil)
+        .filter { $0.pathExtension == "swift" }
+    #expect(files.count > 10)
+    let ownRefresh = try NSRegularExpression(pattern: #"Label\("Refresh"|Button\("Refresh"\)"#)
+    let customisableToolbar = try NSRegularExpression(pattern: #"\.toolbar\(id:|\.customizationBehavior\("#)
+    let ownMinimum = try NSRegularExpression(pattern: #"\.width\(min: [0-9]"#)
+    var violations: [String] = []
+    for file in files {
+        let text = try String(contentsOf: file, encoding: .utf8)
+        for line in text.components(separatedBy: "\n") {
+            let range = NSRange(line.startIndex..., in: line)
+            let trimmed = line.trimmingCharacters(in: .whitespaces)
+            if ownRefresh.firstMatch(in: line, range: range) != nil,
+               file.lastPathComponent != "TorrentCoreMacContentView.swift" {
+                violations.append("\(file.lastPathComponent): own Refresh: \(trimmed)")
+            }
+            if customisableToolbar.firstMatch(in: line, range: range) != nil {
+                violations.append("\(file.lastPathComponent): customisable toolbar: \(trimmed)")
+            }
+            if ownMinimum.firstMatch(in: line, range: range) != nil {
+                violations.append("\(file.lastPathComponent): column minimum: \(trimmed)")
+            }
+        }
+    }
+    #expect(TorrentCoreMacTableColumnSizing.minimumWidth == 16)
+    #expect(violations.isEmpty, "\(violations.joined(separator: "; "))")
 }

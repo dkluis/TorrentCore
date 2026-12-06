@@ -170,6 +170,9 @@ Slice 4 adds `nativeViewsUseSharedValueFormattersInsteadOfOwnPlaceholdersAndUnit
 rates, and export dates from `TorrentCoreDisplayFormatter`, never `"--"`, `"N/A"`, a byte formatter, or an ISO date
 formatter of their own. Package tests cover local `yyyy-MM-dd HH:mm:ss` timestamps, KB sizes and rates with `—` under
 half a kilobyte, `HH:mm:ss` durations, and stored codes shown as words.
+Slice 5 adds `refreshLivesInTheMainToolbarAndColumnsKeepTheSharedMinimum`: Refresh appears only in the main toolbar
+(sheets use the button-less ⌘R), the main toolbar is plain, never customisable, and every column minimum is
+`TorrentCoreMacTableColumnSizing.minimumWidth` (16 pt). The package test `tablePageSizesMatchTheBaseline` covers Rows.
 
 The `TorrentCoreMac` scheme includes a unit target and a fixture-only UI target. Compile both without launching an app:
 

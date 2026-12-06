@@ -13,6 +13,7 @@ struct TorrentCoreMacApp: App {
     private let usesCompactWindowFixture: Bool
 
     init() {
+        TorrentCoreMacTableColumnSizing.install()
         let arguments = ProcessInfo.processInfo.arguments
         let usesLargeFixtures = arguments.contains(
             "--torrentcore-ui-large-fixtures"
@@ -40,7 +41,7 @@ struct TorrentCoreMacApp: App {
         }
         if usesLargeFixtures {
             UserDefaults.standard.set(
-                TorrentCoreTorrentPageSize.twentyFive.rawValue,
+                TorrentCoreTablePageSize.twentyFive.rawValue,
                 forKey: "TorrentCore.Mac.Torrents.PageSize.v1"
             )
             UserDefaults.standard.set(

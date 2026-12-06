@@ -1,11 +1,12 @@
 import AppKit
 import Foundation
+import ObjectiveC
 import SwiftUI
 import TorrentCoreFeatures
 
 enum TorrentCoreMacTableSupport {
-    static let pageSizes = [25, 50, 100, 250]
-    static let defaultPageSize = 25
+    static let pageSizes = TorrentCoreTablePageSize.allCases.map(\.rawValue)
+    static let defaultPageSize = TorrentCoreTablePageSize.defaultValue.rawValue
     static let minimumOverlayWidth = 340.0
     static let maximumOverlayWidth = 720.0
 
@@ -34,23 +35,65 @@ enum TorrentCoreMacTableSupport {
         return "\(start.formatted())–\(end.formatted()) of \(count.formatted())"
     }
 
-    static func contentWidth(
-        header: String,
-        values: some Sequence<String>,
-        minimum: CGFloat,
-        maximum: CGFloat
-    ) -> CGFloat {
-        let font = TorrentCoreMacText.columnMeasurementFont
-        let attributes: [NSAttributedString.Key: Any] = [.font: font]
-        let widest = values.reduce(CGFloat.zero) { width, value in
-            max(width, (value as NSString).size(withAttributes: attributes).width)
-        }
-        let headerWidth = (header as NSString).size(withAttributes: attributes).width
-        return min(maximum, max(minimum, ceil(max(widest, headerWidth) + 28)))
-    }
-
     static func clampedOverlayWidth(_ width: Double) -> Double {
         min(maximumOverlayWidth, max(minimumOverlayWidth, width))
+    }
+}
+
+/// Column widths belong to the operator (Native UI Baseline, Tables; UI-001 slice 5, B-10), as in TVMaze
+/// (`TVMazeMacTableColumnSizing`, TVMaze slice 15c). SwiftUI `Table` runs on an `NSTableView` with uniform column
+/// autoresizing, which resizes every column whenever the table's width changes (window, sidebar, text size) and stretches
+/// saved widths on launch. SwiftUI offers no setting for this, so at app start the AppKit getter and setter are exchanged
+/// so that the tables behind SwiftUI `Table` report and keep "no column autoresizing". Only that table class is affected
+/// (its name ends in `SwiftUIOutlineTableView`): menus, `List`, the sidebar, and other AppKit tables keep AppKit's
+/// behaviour. If a future macOS renames or replaces that class, this has no effect and tables behave as SwiftUI decides.
+enum TorrentCoreMacTableColumnSizing {
+    /// Smallest width of any column: small enough to make any column narrow, large enough to grab its edge again.
+    static let minimumWidth: CGFloat = 16
+
+    @MainActor private static var isInstalled = false
+
+    /// Whether a table is the one SwiftUI `Table` uses (not `List`, menus, or other AppKit tables).
+    static func isSwiftUITable(_ tableView: NSTableView) -> Bool {
+        NSStringFromClass(type(of: tableView)).hasSuffix("SwiftUIOutlineTableView")
+    }
+
+    @MainActor
+    static func install() {
+        guard !isInstalled else { return }
+        isInstalled = true
+        exchange(
+            #selector(getter: NSTableView.columnAutoresizingStyle),
+            #selector(NSTableView.torrentCore_columnAutoresizingStyle)
+        )
+        exchange(
+            #selector(setter: NSTableView.columnAutoresizingStyle),
+            #selector(NSTableView.torrentCore_setColumnAutoresizingStyle(_:))
+        )
+    }
+
+    private static func exchange(_ original: Selector, _ replacement: Selector) {
+        guard let originalMethod = class_getInstanceMethod(NSTableView.self, original),
+              let replacementMethod = class_getInstanceMethod(NSTableView.self, replacement) else { return }
+        method_exchangeImplementations(originalMethod, replacementMethod)
+    }
+}
+
+extension NSTableView {
+    /// Replaces the `columnAutoresizingStyle` getter after `TorrentCoreMacTableColumnSizing.install()`; after the
+    /// exchange the inner call reaches the original getter.
+    @objc fileprivate func torrentCore_columnAutoresizingStyle() -> NSTableView.ColumnAutoresizingStyle {
+        TorrentCoreMacTableColumnSizing.isSwiftUITable(self)
+            ? .noColumnAutoresizing
+            : torrentCore_columnAutoresizingStyle()
+    }
+
+    /// Replaces the `columnAutoresizingStyle` setter after `TorrentCoreMacTableColumnSizing.install()`; after the
+    /// exchange the inner call reaches the original setter.
+    @objc fileprivate func torrentCore_setColumnAutoresizingStyle(_ style: NSTableView.ColumnAutoresizingStyle) {
+        torrentCore_setColumnAutoresizingStyle(
+            TorrentCoreMacTableColumnSizing.isSwiftUITable(self) ? .noColumnAutoresizing : style
+        )
     }
 }
 
@@ -59,6 +102,148 @@ struct TorrentCoreMacSortDescriptor<Field: Codable & Hashable>: Codable, Equatab
     var descending: Bool
 
     var id: Field { field }
+}
+
+/// A table's column list, as the shared Columns menu needs it (UI-001 slice 5, R-02).
+protocol TorrentCoreMacTableColumn: CaseIterable, Identifiable where ID == String, AllCases: RandomAccessCollection {
+    var title: String { get }
+    var canHide: Bool { get }
+    var isDefaultVisible: Bool { get }
+}
+
+/// Column title with the sort position, for example `Name ↑1`.
+func torrentCoreMacSortHeaderTitle<Field>(
+    _ title: String,
+    field: Field,
+    descriptors: [TorrentCoreMacSortDescriptor<Field>]
+) -> String where Field: Codable & Hashable {
+    guard let index = descriptors.firstIndex(where: { $0.field == field }) else {
+        return title
+    }
+    return "\(title) \(descriptors[index].descending ? "↓" : "↑")\(index + 1)"
+}
+
+/// The Sort toolbar button and its sort-order popover, shared by every table (UI-001 slice 5, R-02).
+struct TorrentCoreMacSortButton<Field>: View
+where Field: CaseIterable & Codable & Hashable & Identifiable,
+      Field.AllCases: RandomAccessCollection {
+    @Binding var descriptors: [TorrentCoreMacSortDescriptor<Field>]
+    let defaultDescriptors: [TorrentCoreMacSortDescriptor<Field>]
+    let fieldTitle: (Field) -> String
+    let accessibilityIdentifier: String
+
+    @State private var isEditorPresented = false
+
+    var body: some View {
+        Button("Sort", systemImage: "arrow.up.arrow.down") {
+            isEditorPresented.toggle()
+        }
+        .popover(isPresented: $isEditorPresented, arrowEdge: .top) {
+            TorrentCoreMacSortEditor(
+                descriptors: $descriptors,
+                defaultDescriptors: defaultDescriptors,
+                fieldTitle: fieldTitle,
+                done: { isEditorPresented = false }
+            )
+        }
+        .accessibilityIdentifier(accessibilityIdentifier)
+    }
+}
+
+/// The Columns menu shared by every table (UI-001 slice 5, R-02).
+struct TorrentCoreMacColumnsMenu<Column: TorrentCoreMacTableColumn, Row: Identifiable>: View {
+    @Binding var customization: TableColumnCustomization<Row>
+    let accessibilityIdentifier: String
+
+    var body: some View {
+        Menu("Columns", systemImage: "rectangle.3.group") {
+            ForEach(Column.allCases) { column in
+                if column.canHide {
+                    Toggle(column.title, isOn: visibility(of: column))
+                }
+            }
+            Divider()
+            Button("Show All Columns") {
+                for column in Column.allCases {
+                    customization[visibility: column.id] = .visible
+                }
+            }
+            Button("Restore Default Columns") {
+                for column in Column.allCases {
+                    customization[visibility: column.id] = .automatic
+                }
+            }
+            Divider()
+            Button("Reset Table Layout") {
+                customization = .init()
+            }
+        }
+        .accessibilityIdentifier(accessibilityIdentifier)
+    }
+
+    private func visibility(of column: Column) -> Binding<Bool> {
+        Binding(
+            get: {
+                let visibility = customization[visibility: column.id]
+                return visibility == .visible
+                    || (visibility == .automatic && column.isDefaultVisible)
+            },
+            set: { visible in
+                guard column.canHide else { return }
+                customization[visibility: column.id] = visible ? .visible : .hidden
+            }
+        )
+    }
+}
+
+/// The Export menu shared by every table (UI-001 slice 5, R-02). Tables without a selection pass no `exportSelected`.
+struct TorrentCoreMacExportMenu: View {
+    let hasSelection: Bool
+    let resultCount: Int
+    let exportSelected: (() -> Void)?
+    let exportAll: () -> Void
+    let accessibilityIdentifier: String
+
+    var body: some View {
+        Menu("Export", systemImage: "square.and.arrow.up") {
+            if let exportSelected {
+                Button(hasSelection ? "Export Selected Row (1)" : "Export Selected Row") {
+                    exportSelected()
+                }
+                .disabled(!hasSelection)
+            }
+            Button("Export All Results (\(resultCount.formatted()))") {
+                exportAll()
+            }
+            .disabled(resultCount == 0)
+        }
+        .accessibilityIdentifier(accessibilityIdentifier)
+    }
+}
+
+/// Empty table results in the baseline's two forms (Native UI Baseline, Tables; UI-001 slice 5, B-06).
+struct TorrentCoreMacEmptyResults: View {
+    enum Form {
+        case noRecords
+        case noMatches
+    }
+
+    let items: String
+    let form: Form
+    let accessibilityIdentifier: String
+
+    var body: some View {
+        ContentUnavailableView(
+            form == .noRecords ? "No \(items)" : "No Matching \(items)",
+            systemImage: form == .noRecords ? "tray" : "line.3.horizontal.decrease.circle",
+            description: Text(
+                form == .noRecords
+                    ? "There's nothing here yet."
+                    : "Nothing matches the current filters. Try Clear Filters."
+            )
+        )
+        .accessibilityIdentifier(accessibilityIdentifier)
+    }
 }
 
 enum TorrentCoreMacSortStorage {
