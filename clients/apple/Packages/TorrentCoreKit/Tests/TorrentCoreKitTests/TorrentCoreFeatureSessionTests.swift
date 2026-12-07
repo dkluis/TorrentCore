@@ -328,6 +328,83 @@ func refreshOnlyLoadsTheOpenFeatureContext() async throws {
 }
 
 @Test
+func slowOperationsAreGroupedPerLocalHourWithCountAverageAndLongest() throws {
+    var calendar = Calendar(identifier: .gregorian)
+    calendar.timeZone = try #require(TimeZone(identifier: "America/New_York"))
+    let tenOClock = try #require(calendar.date(from: DateComponents(year: 2026, month: 12, day: 7, hour: 10)))
+    func at(_ minutes: Double) -> Date { tenOClock.addingTimeInterval(minutes * 60) }
+
+    // The Service's own details shape (RuntimeOperationDurationDiagnostics.RecordIfSlowAsync).
+    let details = #"{"Subsystem":"monotorrent","Operation":"manager_tracker_announce","DurationMilliseconds":30305.4,"#
+        + #""ThresholdMilliseconds":5000,"Outcome":"succeeded","TorrentId":null,"Details":null}"#
+    let parsed = try #require(TorrentCoreSlowOperationSample(occurredAt: at(5), detailsJSON: details))
+    #expect(parsed.subsystem == "monotorrent")
+    #expect(parsed.operation == "manager_tracker_announce")
+    #expect(parsed.durationMilliseconds == 30305.4)
+    #expect(TorrentCoreSlowOperationSample(occurredAt: at(5), detailsJSON: nil) == nil)
+    #expect(TorrentCoreSlowOperationSample(occurredAt: at(5), detailsJSON: #"{"Operation":"x"}"#) == nil)
+
+    let timeline = TorrentCoreSlowOperationTimeline(samples: [
+        .init(occurredAt: at(130), subsystem: "storage", operation: "storage_flush", durationMilliseconds: 2_500),
+        .init(occurredAt: at(5), subsystem: "monotorrent", operation: "announce", durationMilliseconds: 30_000),
+        .init(occurredAt: at(59), subsystem: "monotorrent", operation: "announce", durationMilliseconds: 10_000),
+        .init(occurredAt: at(61), subsystem: "monotorrent", operation: "announce", durationMilliseconds: 45_000),
+    ])
+    #expect(timeline.operations == ["announce", "storage_flush"])
+    #expect(timeline.coveredRange == at(5)...at(130))
+
+    // 10:00 has two, 11:00 one, 12:00 one; 13:00 and later have none and are left out.
+    let all = timeline.hours(operation: nil, calendar: calendar)
+    #expect(all.map(\.start) == [tenOClock, at(60), at(120)])
+    #expect(all.map(\.count) == [2, 1, 1])
+    #expect(all.map(\.averageMilliseconds) == [20_000, 45_000, 2_500])
+    #expect(all.map(\.longestMilliseconds) == [30_000, 45_000, 2_500])
+
+    let announce = timeline.hours(operation: "announce", calendar: calendar)
+    #expect(announce.map(\.count) == [2, 1])
+    #expect(timeline.hours(operation: "storage_flush", calendar: calendar).map(\.start) == [at(120)])
+}
+
+@Test
+@MainActor
+func slowOperationsLoadOnlyOnRequestAndAskForEverySlowEntryInTheRange() async throws {
+    let profile = try TorrentCoreConnectionProfile(
+        name: "Slow Operations",
+        address: "http://slow-operations.test:7033"
+    )
+    let client = FakeServiceClient(torrents: [.initPreview])
+    let session = TorrentCoreFeatureSession(
+        profileStore: MemoryProfileStore(.init(profiles: [profile], activeProfileID: profile.id)),
+        clientFactory: FakeClientFactory(clients: [profile.baseURL: client])
+    )
+    try await session.load()
+
+    // The periodic Dashboard refresh never loads the graph.
+    session.setContext(.dashboard)
+    await session.refresh()
+    var calls = await client.calls
+    #expect(calls.logs == 0)
+    #expect(session.slowOperations.value == nil)
+
+    let from = Date(timeIntervalSince1970: 1_800_000_000)
+    let to = from.addingTimeInterval(86_400)
+    await session.refreshSlowOperations(fromUTC: from, toUTC: to)
+    calls = await client.calls
+    #expect(calls.logs == 1)
+    let query = try #require(calls.lastLogQuery)
+    #expect(query.take == TorrentCoreLogQuery.allRows)
+    #expect(query.eventType == "runtime.operation.slow")
+    #expect(query.fromUTC == from)
+    #expect(query.toUTC == to)
+    #expect(session.slowOperations.phase == .current)
+    #expect(session.slowOperations.value != nil)
+
+    await session.refresh()
+    calls = await client.calls
+    #expect(calls.logs == 1)
+}
+
+@Test
 @MainActor
 func operationalContextsLoadOnlyTheirVisibleData() async throws {
     let profile = try TorrentCoreConnectionProfile(
@@ -1141,6 +1218,7 @@ private actor FakeServiceClient: TorrentCoreServiceClientProtocol {
         var allowedValues = 0
         var historyDetail = 0
         var logs = 0
+        var lastLogQuery: TorrentCoreLogQuery?
         var activityLogFilterOptions = 0
         var peers = 0
         var trackers = 0
@@ -1308,6 +1386,7 @@ private actor FakeServiceClient: TorrentCoreServiceClientProtocol {
 
     func logs(query: TorrentCoreLogQuery) async throws -> [TorrentCoreActivityLogEntry] {
         calls.logs += 1
+        calls.lastLogQuery = query
         try checkConnection()
         return Array(logValues.prefix(query.take))
     }

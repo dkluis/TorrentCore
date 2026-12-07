@@ -98,6 +98,10 @@ Host status also carries one count per torrent state, `waitingForFileCompletionC
 current torrents, and the row counts of the History and Logs tables (`historyRecordCount`, `logEntryCount`), counted in
 the database on each request; the Native Dashboard shows them (UI-001 slice 11).
 
+The Native Dashboard's Slow Operations graph reads the `runtime.operation.slow` entries for a date range through
+`api/logs` and groups them per local hour in TorrentCoreKit; it has no Service endpoint of its own and is loaded only
+when the Dashboard opens and on its own Refresh (UI-001 slice 12).
+
 History and log filter choices come from dedicated database-backed filter-options endpoints. They return distinct
 values independently of the current grid query and row limit. Operator clients load these choices when a grid opens;
 normal grid filtering and periodic row refreshes do not reload them.

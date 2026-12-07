@@ -116,6 +116,10 @@ Inspect persistent activity logs for:
 - `torrent.sync.failed` (one torrent skipped for a tick; logged once per torrent and phase until it succeeds)
 - `torrent.engine.state_changed` (only when MonoTorrent enters or leaves its Error state)
 
+The Native Dashboard's Slow Operations panel graphs `runtime.operation.slow` per hour (count, average, and longest)
+for a date range and one or all operations. Only operations at or over their threshold are logged (2 seconds for gate
+waits and storage, 5 seconds for MonoTorrent, synchronization, and callbacks), so an hour without a bar had nothing slow.
+
 Use the logged subsystem and operation fields to distinguish synchronization-gate waits, MonoTorrent lifecycle work,
 callback execution, and storage phases before restarting the service. Recovery and connection summaries retain torrent
 context after torrent-scoped activity logs are pruned.

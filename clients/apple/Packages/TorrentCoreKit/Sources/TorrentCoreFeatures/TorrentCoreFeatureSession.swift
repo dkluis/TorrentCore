@@ -154,6 +154,8 @@ public final class TorrentCoreFeatureSession {
     public private(set) var logs = TorrentCoreFeatureSnapshot<[TorrentCoreActivityLogEntry]>()
     public private(set) var activityLogFilterOptions =
         TorrentCoreFeatureSnapshot<TorrentCoreActivityLogFilterOptions>()
+    /// The Dashboard's slow-operation graph; loaded only on request, never by the periodic refresh (UI-001 slice 12).
+    public private(set) var slowOperations = TorrentCoreFeatureSnapshot<TorrentCoreSlowOperationTimeline>()
     public private(set) var peers = TorrentCoreFeatureSnapshot<[TorrentCorePeer]>()
     public private(set) var trackers = TorrentCoreFeatureSnapshot<[TorrentCoreTracker]>()
     public private(set) var runtimeSettings = TorrentCoreFeatureSnapshot<TorrentCoreRuntimeSettings>()
@@ -404,6 +406,40 @@ public final class TorrentCoreFeatureSession {
                 return
             }
             activityLogFilterOptions.fail(message: errorMessage(error))
+        }
+    }
+
+    /// Loads every `runtime.operation.slow` log entry between the bounds (either may be `nil` for no bound) for the
+    /// Dashboard graph (UI-001 slice 12).
+    public func refreshSlowOperations(fromUTC: Date?, toUTC: Date?) async {
+        guard let requestedProfile = activeProfile else {
+            return
+        }
+        let requestedGeneration = generation
+        slowOperations.beginLoading()
+        do {
+            let serviceClient = try serviceClient(for: requestedProfile)
+            let entries = try await serviceClient.logs(query: TorrentCoreLogQuery(
+                take: TorrentCoreLogQuery.allRows,
+                eventType: TorrentCoreSlowOperationTimeline.eventType,
+                fromUTC: fromUTC,
+                toUTC: toUTC
+            ))
+            guard activeProfile?.id == requestedProfile.id,
+                  generation == requestedGeneration,
+                  !Task.isCancelled
+            else {
+                return
+            }
+            slowOperations.succeed(TorrentCoreSlowOperationTimeline(entries: entries), at: now())
+        } catch {
+            guard activeProfile?.id == requestedProfile.id,
+                  generation == requestedGeneration,
+                  !(error is CancellationError)
+            else {
+                return
+            }
+            slowOperations.fail(message: errorMessage(error))
         }
     }
 
@@ -742,6 +778,7 @@ public final class TorrentCoreFeatureSession {
             activeMutation = nil
             logs.reset()
             activityLogFilterOptions.reset()
+            slowOperations.reset()
             return result
         } catch {
             activeMutation = nil
@@ -935,6 +972,7 @@ public final class TorrentCoreFeatureSession {
         abandonedHistory.reset()
         logs.reset()
         activityLogFilterOptions.reset()
+        slowOperations.reset()
         peers.reset()
         trackers.reset()
         runtimeSettings.reset()

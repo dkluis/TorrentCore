@@ -1,4 +1,5 @@
 import AppKit
+import Charts
 import SwiftUI
 import TorrentCoreAPI
 import TorrentCoreFeatures
@@ -33,6 +34,7 @@ struct TorrentCoreMacDashboardView: View {
                             vpnConnection(status: status)
                             capacityPanel(status: status)
                         }
+                        TorrentCoreMacSlowOperationsPanel(session: session)
                     }
                     .padding(16)
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -129,11 +131,8 @@ struct TorrentCoreMacDashboardView: View {
         stateCard("Resolving Metadata", status.resolvingMetadataCount, state: "ResolvingMetadata")
         stateCard("Queued", status.metadataQueueCount + status.downloadQueueCount, state: "Queued")
         stateCard("Downloading", status.downloadingCount, state: "Downloading")
-        stateCard(
-            "Waiting For File Completion",
-            status.waitingForFileCompletionCount,
-            state: "WaitingForFileCompletion"
-        )
+        // "File Wait" fits the card at any width (operator, 2026-12-07); the Torrents filter keeps the state name.
+        stateCard("File Wait", status.waitingForFileCompletionCount, state: "WaitingForFileCompletion")
         stateCard("Seeding", status.seedingCount, state: "Seeding")
         stateCard("Paused", status.pausedCount, state: "Paused")
         stateCard("Completed", status.completedCount, state: "Completed")
@@ -172,7 +171,6 @@ struct TorrentCoreMacDashboardView: View {
                 ("Native UI Version", Self.nativeVersion),
                 ("Native UI Build", Self.nativeBuild),
                 ("Engine", status.engineRuntime ?? TorrentCoreDisplayFormatter.missing),
-                ("Environment", status.environmentName ?? TorrentCoreDisplayFormatter.missing),
                 ("Instance", status.serviceInstanceID?.uuidString ?? TorrentCoreDisplayFormatter.missing),
                 ("Status", TorrentCoreDisplayFormatter.splitIdentifier(status.status.rawValue)),
                 ("Checked", TorrentCoreDisplayFormatter.timestamp(status.checkedAt)),
@@ -480,6 +478,187 @@ private struct TorrentCoreMacDashboardPanel<Content: View>: View {
                 .torrentCoreFont(.headline)
         }
         .frame(maxWidth: .infinity, alignment: .topLeading)
+    }
+}
+
+/// Slow operations from the log, hour by hour (UI-001 slice 12, operator 2026-12-07): each hour's own count, average,
+/// and longest. It loads once when the Dashboard opens and then only on its own Refresh, never with the periodic
+/// refresh; the date range is Any to Any (everything in the log) until changed, and the Operation picker filters the
+/// loaded entries.
+private struct TorrentCoreMacSlowOperationsPanel: View {
+    let session: TorrentCoreFeatureSession
+    @State private var range = TorrentCoreMacDateTimeRange()
+    @State private var operation: String?
+    @State private var hoveredAt: Date?
+
+    private var timeline: TorrentCoreSlowOperationTimeline? { session.slowOperations.value }
+
+    private var hours: [TorrentCoreSlowOperationHour] {
+        timeline?.hours(operation: operation) ?? []
+    }
+
+    private var isLoading: Bool {
+        if case .loading = session.slowOperations.phase {
+            return true
+        }
+        return false
+    }
+
+    var body: some View {
+        TorrentCoreMacDashboardPanel(title: "Slow Operations") {
+            Text(
+                "Only operations that take at least 2 seconds (gate waits, storage) or 5 seconds (MonoTorrent, "
+                    + "synchronization, callbacks) are logged, so an hour without a bar had nothing slow."
+            )
+            .torrentCoreFont(.subheadline)
+            .foregroundStyle(.secondary)
+            controls
+            TorrentCoreMacPhaseBanner(
+                phase: session.slowOperations.phase,
+                lastSuccessfulAt: session.slowOperations.lastSuccessfulAt
+            )
+            if let timeline {
+                content(timeline)
+            }
+        }
+        .accessibilityIdentifier("dashboard.panel.slowOperations")
+        .task(id: session.activeProfile?.id) {
+            if session.slowOperations.value == nil, !isLoading {
+                await load()
+            }
+        }
+        .onChange(of: timeline?.operations) { _, operations in
+            if let operation, operations?.contains(operation) != true {
+                self.operation = nil
+            }
+        }
+    }
+
+    private var controls: some View {
+        HStack(alignment: .bottom, spacing: 12) {
+            TorrentCoreMacFilterField(title: "Operation") {
+                Picker("Operation", selection: $operation) {
+                    Text("All Operations").tag(String?.none)
+                    ForEach(timeline?.operations ?? [], id: \.self) { name in
+                        Text(name).tag(Optional(name))
+                    }
+                }
+                .labelsHidden()
+                .frame(minWidth: 220)
+            }
+            TorrentCoreMacFilterField(title: "From") {
+                TorrentCoreMacDateTimeFilter(
+                    date: $range.fromDate,
+                    time: $range.fromTime,
+                    bound: .from,
+                    accessibilityLabel: "From"
+                )
+            }
+            TorrentCoreMacFilterField(title: "To") {
+                TorrentCoreMacDateTimeFilter(
+                    date: $range.toDate,
+                    time: $range.toTime,
+                    bound: .to,
+                    accessibilityLabel: "To"
+                )
+            }
+            Button("Refresh", systemImage: "arrow.clockwise") {
+                Task { await load() }
+            }
+            .disabled(isLoading || !session.connectionState.isConnected)
+            .help("Load the slow operations for this date range again.")
+            .accessibilityIdentifier("dashboard.slowOperations.refresh")
+            Spacer(minLength: 0)
+        }
+    }
+
+    @ViewBuilder
+    private func content(_ timeline: TorrentCoreSlowOperationTimeline) -> some View {
+        if hours.isEmpty {
+            Text("No slow operations were logged in this date range.")
+                .foregroundStyle(.secondary)
+                .accessibilityIdentifier("dashboard.slowOperations.empty")
+        } else {
+            Chart(hours) { hour in
+                BarMark(
+                    x: .value("Hour", hour.start, unit: .hour),
+                    y: .value("Average Seconds", hour.averageMilliseconds / 1_000)
+                )
+                .foregroundStyle(TorrentCoreMacTheme.accent.opacity(hour.start == hoveredHour?.start ? 1 : 0.75))
+            }
+            .chartXAxis {
+                // The date over a 24-hour time on every mark, so a range over several days reads without hovering
+                // (operator, 2026-12-07; dates and times as everywhere else, UI-001 slice 4).
+                AxisMarks(values: .automatic) { value in
+                    AxisGridLine()
+                    AxisTick()
+                    AxisValueLabel {
+                        if let date = value.as(Date.self) {
+                            axisLabel(date)
+                        }
+                    }
+                }
+            }
+            .chartYAxisLabel("Average seconds")
+            .chartXSelection(value: $hoveredAt)
+            .frame(height: 220)
+            .accessibilityIdentifier("dashboard.slowOperations.chart")
+            Text(detailLine(timeline))
+                .torrentCoreFont(.subheadline)
+                .monospacedDigit()
+                .foregroundStyle(hoveredHour == nil ? .secondary : .primary)
+        }
+        if timeline.unreadableEntryCount > 0 {
+            Text(
+                timeline.unreadableEntryCount == 1
+                    ? "1 log entry could not be read and is left out."
+                    : "\(timeline.unreadableEntryCount.formatted()) log entries could not be read and are left out."
+            )
+            .torrentCoreFont(.subheadline)
+            .foregroundStyle(TorrentCoreMacTheme.warning)
+        }
+    }
+
+    private func axisLabel(_ date: Date) -> some View {
+        let parts = TorrentCoreDisplayFormatter.timestampText(date).split(separator: " ")
+        return VStack(alignment: .leading, spacing: 0) {
+            Text(parts.first.map(String.init) ?? "")
+            Text(parts.count > 1 ? String(parts[1].prefix(5)) : "")
+        }
+        .monospacedDigit()
+    }
+
+    /// The hour under the pointer, if it has a bar.
+    private var hoveredHour: TorrentCoreSlowOperationHour? {
+        guard let hoveredAt else {
+            return nil
+        }
+        return hours.first { $0.start <= hoveredAt && hoveredAt < $0.start.addingTimeInterval(3_600) }
+    }
+
+    private func detailLine(_ timeline: TorrentCoreSlowOperationTimeline) -> String {
+        if let hour = hoveredHour {
+            return "\(TorrentCoreDisplayFormatter.timestamp(hour.start)): \(count(hour.count)), "
+                + "average \(seconds(hour.averageMilliseconds)), longest \(seconds(hour.longestMilliseconds))"
+        }
+        let samples = timeline.samples(operation: operation)
+        guard let first = samples.first?.occurredAt, let last = samples.last?.occurredAt else {
+            return ""
+        }
+        return "\(count(samples.count)) from \(TorrentCoreDisplayFormatter.timestamp(first)) to "
+            + "\(TorrentCoreDisplayFormatter.timestamp(last)). Point at a bar for its hour."
+    }
+
+    private func count(_ value: Int) -> String {
+        value == 1 ? "1 slow operation" : "\(value.formatted()) slow operations"
+    }
+
+    private func seconds(_ milliseconds: Double) -> String {
+        "\((milliseconds / 1_000).formatted(.number.precision(.fractionLength(1)))) s"
+    }
+
+    private func load() async {
+        await session.refreshSlowOperations(fromUTC: range.fromBound(), toUTC: range.toBound())
     }
 }
 

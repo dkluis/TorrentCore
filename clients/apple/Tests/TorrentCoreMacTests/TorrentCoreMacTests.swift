@@ -650,6 +650,13 @@ func dashboardHasNoEventFeedAndUsesBaselineCardHeaders() throws {
     let text = try String(contentsOf: file, encoding: .utf8)
     #expect(!text.contains("dashboardLifecycle"), "The Dashboard has no lifecycle event feed")
     #expect(!text.contains("recentEvents"), "The Dashboard has no lifecycle event feed")
+    // Operator, 2026-12-07: a card title that fits, and no Environment row (the Service always reports Production).
+    #expect(text.contains("stateCard(\"File Wait\""), "The Waiting For File Completion card is titled File Wait")
+    #expect(!text.contains("(\"Environment\","), "The Service panel has no Environment row")
+    // UI-001 slice 12: the slow-operation graph loads on its own, never with the periodic refresh.
+    #expect(text.contains("TorrentCoreMacSlowOperationsPanel(session: session)"), "The Dashboard shows the graph")
+    #expect(text.contains("session.refreshSlowOperations("), "The graph loads through its own session call")
+    #expect(text.contains("Button(\"Refresh\", systemImage: \"arrow.clockwise\")"), "The graph has its own Refresh")
     let card = try #require(text.range(of: "private struct TorrentCoreMacStatCard: View {"))
     let cardEnd = try #require(text.range(of: "\n}\n", range: card.upperBound..<text.endIndex))
     let cardText = text[card.lowerBound..<cardEnd.lowerBound]
