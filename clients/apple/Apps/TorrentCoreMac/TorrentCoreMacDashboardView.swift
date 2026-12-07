@@ -481,15 +481,35 @@ private struct TorrentCoreMacDashboardPanel<Content: View>: View {
     }
 }
 
+/// The Slow Operations graph's filters, kept across restarts like every table's (B-08; operator, 2026-12-07).
+struct TorrentCoreMacSlowOperationFilters: TorrentCoreMacSavedFilters {
+    static let storageKey = "TorrentCore.Mac.Dashboard.SlowOperations.Filters.v1"
+
+    /// `nil` is All Operations.
+    var operation: String?
+    var range = TorrentCoreMacDateTimeRange()
+
+    /// Reset Filters: All Operations from today `00:00:00`, with no end.
+    static func defaultFilters(_ now: Date = Date()) -> Self {
+        .init(range: .init(fromDate: TorrentCoreMacDateTimeStorage.dateValue(now)))
+    }
+
+    static func unsaved(defaults: UserDefaults) -> Self { defaultFilters() }
+}
+
 /// Slow operations from the log, hour by hour (UI-001 slice 12, operator 2026-12-07): each hour's own count, average,
 /// and longest. It loads once when the Dashboard opens and then only on its own Refresh, never with the periodic
-/// refresh; the date range is Any to Any (everything in the log) until changed, and the Operation picker filters the
-/// loaded entries.
+/// refresh. Refresh applies the edited From and To; the Operation picker filters the loaded entries at once. The
+/// applied filters are saved (Native `1.12.1`).
 private struct TorrentCoreMacSlowOperationsPanel: View {
     let session: TorrentCoreFeatureSession
-    @State private var range = TorrentCoreMacDateTimeRange()
-    @State private var operation: String?
+    /// The applied filters: the loaded range and the chosen operation; saved whenever they change.
+    @State private var filters = TorrentCoreMacSlowOperationFilters.saved()
+    /// From and To as edited; Refresh applies them.
+    @State private var draftRange = TorrentCoreMacSlowOperationFilters.saved().range
     @State private var hoveredAt: Date?
+
+    private var operation: String? { filters.operation }
 
     private var timeline: TorrentCoreSlowOperationTimeline? { session.slowOperations.value }
 
@@ -524,22 +544,18 @@ private struct TorrentCoreMacSlowOperationsPanel: View {
         .accessibilityIdentifier("dashboard.panel.slowOperations")
         .task(id: session.activeProfile?.id) {
             if session.slowOperations.value == nil, !isLoading {
-                await load()
+                await load(filters.range)
             }
         }
-        .onChange(of: timeline?.operations) { _, operations in
-            if let operation, operations?.contains(operation) != true {
-                self.operation = nil
-            }
-        }
+        .onChange(of: filters) { _, value in value.save() }
     }
 
     private var controls: some View {
         HStack(alignment: .bottom, spacing: 12) {
             TorrentCoreMacFilterField(title: "Operation") {
-                Picker("Operation", selection: $operation) {
+                Picker("Operation", selection: $filters.operation) {
                     Text("All Operations").tag(String?.none)
-                    ForEach(timeline?.operations ?? [], id: \.self) { name in
+                    ForEach(operationChoices, id: \.self) { name in
                         Text(name).tag(Optional(name))
                     }
                 }
@@ -548,26 +564,33 @@ private struct TorrentCoreMacSlowOperationsPanel: View {
             }
             TorrentCoreMacFilterField(title: "From") {
                 TorrentCoreMacDateTimeFilter(
-                    date: $range.fromDate,
-                    time: $range.fromTime,
+                    date: $draftRange.fromDate,
+                    time: $draftRange.fromTime,
                     bound: .from,
                     accessibilityLabel: "From"
                 )
             }
             TorrentCoreMacFilterField(title: "To") {
                 TorrentCoreMacDateTimeFilter(
-                    date: $range.toDate,
-                    time: $range.toTime,
+                    date: $draftRange.toDate,
+                    time: $draftRange.toTime,
                     bound: .to,
                     accessibilityLabel: "To"
                 )
             }
-            Button("Refresh", systemImage: "arrow.clockwise") {
-                Task { await load() }
-            }
-            .disabled(isLoading || !session.connectionState.isConnected)
-            .help("Load the slow operations for this date range again.")
-            .accessibilityIdentifier("dashboard.slowOperations.refresh")
+            // Every filter bar's Search · Clear Filters · Reset Filters (B-09), the first titled Refresh.
+            TorrentCoreMacFilterButtons(
+                canSearch: !isLoading && session.connectionState.isConnected,
+                searchTitle: "Refresh",
+                searchSystemImage: "arrow.clockwise",
+                accessibilityPrefix: "dashboard.slowOperations",
+                search: { apply(range: draftRange, operation: filters.operation) },
+                clear: { apply(range: TorrentCoreMacDateTimeRange(), operation: nil) },
+                reset: {
+                    let defaults = TorrentCoreMacSlowOperationFilters.defaultFilters()
+                    apply(range: defaults.range, operation: defaults.operation)
+                }
+            )
             Spacer(minLength: 0)
         }
     }
@@ -657,7 +680,23 @@ private struct TorrentCoreMacSlowOperationsPanel: View {
         "\((milliseconds / 1_000).formatted(.number.precision(.fractionLength(1)))) s"
     }
 
-    private func load() async {
+    /// The loaded operations, plus a saved choice that has no entries in this range, so the choice is kept.
+    private var operationChoices: [String] {
+        var names = timeline?.operations ?? []
+        if let operation = filters.operation, !names.contains(operation) {
+            names.append(operation)
+            names.sort()
+        }
+        return names
+    }
+
+    private func apply(range: TorrentCoreMacDateTimeRange, operation: String?) {
+        draftRange = range
+        filters = TorrentCoreMacSlowOperationFilters(operation: operation, range: range)
+        Task { await load(range) }
+    }
+
+    private func load(_ range: TorrentCoreMacDateTimeRange) async {
         await session.refreshSlowOperations(fromUTC: range.fromBound(), toUTC: range.toBound())
     }
 }

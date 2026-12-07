@@ -481,6 +481,7 @@ func filterBarsShareTheButtonsAndDateTimeFiltersAndLoadWithNoRowLimit() throws {
         }
     }
     #expect(sharedButtonUsers == [
+        "TorrentCoreMacDashboardView.swift",
         "TorrentCoreMacHistoryView.swift",
         "TorrentCoreMacLogsView.swift",
         "TorrentCoreMacTorrentsView.swift",
@@ -529,6 +530,17 @@ func tableFiltersSaveAndRestoreAndTorrentsKeepEarlierSavedChoices() throws {
     #expect(TorrentCoreMacTorrentFilters.saved(defaults: defaults) == .init(state: "Downloading", category: "TV"))
     TorrentCoreMacTorrentFilters(searchText: "alpha").save(defaults: defaults)
     #expect(TorrentCoreMacTorrentFilters.saved(defaults: defaults) == .init(searchText: "alpha"))
+
+    // Native 1.12.1: the Slow Operations graph keeps its operation and range; Reset is today from 00:00:00, no end.
+    let today = TorrentCoreMacDateTimeStorage.dateValue(Date())
+    #expect(TorrentCoreMacSlowOperationFilters.saved(defaults: defaults).range == .init(fromDate: today))
+    #expect(TorrentCoreMacSlowOperationFilters.saved(defaults: defaults).operation == nil)
+    let slow = TorrentCoreMacSlowOperationFilters(
+        operation: "manager_tracker_announce",
+        range: .init(fromDate: "2026-12-06", toDate: "2026-12-07", toTime: "09:00:00")
+    )
+    slow.save(defaults: defaults)
+    #expect(TorrentCoreMacSlowOperationFilters.saved(defaults: defaults) == slow)
 }
 
 @Test
@@ -656,7 +668,9 @@ func dashboardHasNoEventFeedAndUsesBaselineCardHeaders() throws {
     // UI-001 slice 12: the slow-operation graph loads on its own, never with the periodic refresh.
     #expect(text.contains("TorrentCoreMacSlowOperationsPanel(session: session)"), "The Dashboard shows the graph")
     #expect(text.contains("session.refreshSlowOperations("), "The graph loads through its own session call")
-    #expect(text.contains("Button(\"Refresh\", systemImage: \"arrow.clockwise\")"), "The graph has its own Refresh")
+    #expect(text.contains("searchTitle: \"Refresh\""), "The graph has its own Refresh")
+    #expect(text.contains("TorrentCoreMacFilterButtons("), "The graph has Clear Filters and Reset Filters (B-09)")
+    #expect(text.contains(".onChange(of: filters) { _, value in value.save() }"), "The graph saves its filters")
     let card = try #require(text.range(of: "private struct TorrentCoreMacStatCard: View {"))
     let cardEnd = try #require(text.range(of: "\n}\n", range: card.upperBound..<text.endIndex))
     let cardText = text[card.lowerBound..<cardEnd.lowerBound]

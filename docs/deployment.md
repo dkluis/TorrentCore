@@ -14,7 +14,7 @@ have been removed. The managed installer and `install-launch-agents.zsh all` rem
 LaunchAgent; see [Legacy WebUI Retirement](#legacy-webui-retirement).
 
 Service, WebUI2, and Native UI each have their own version and build (operator, 2026-12-04): Service `1.5.0` build
-`22`, WebUI2 `1.0.0` build `22`, Native `1.12.0` build `29`. Every DMG gets new numbers for the components it changes;
+`22`, WebUI2 `1.0.0` build `22`, Native `1.12.1` build `30`. Every DMG gets new numbers for the components it changes;
 an enhancement raises the minor version and a bug fix the patch version. Build `16` was the first release without the
 legacy WebUI; `1.0.0` build `17` was the last shared Service/WebUI2 identity.
 
@@ -226,7 +226,7 @@ Service app build, package, and verify scripts under `Scripts/ServiceApp`. The W
 WebUI2 app scripts under `Scripts/WebUI2App`. Staging reads each app's version and build from its built bundle into its
 own `managedApps` entry in `release.json`; there is no shared managed-app version. Verify requires the running Service
 to report the package's Service version. Native `TorrentCore.app` uses its own explicit Release
-`MARKETING_VERSION` and `CURRENT_PROJECT_VERSION` from the `TorrentCoreMac` Xcode target (currently `1.12.0`, build `29`).
+`MARKETING_VERSION` and `CURRENT_PROJECT_VERSION` from the `TorrentCoreMac` Xcode target (currently `1.12.1`, build `30`).
 Staging stops if those values cannot be read or validated; it never substitutes the managed-app identity.
 The Native builder, package `nativeUi` metadata, and generated README all use that Native identity.
 
@@ -455,8 +455,8 @@ Current source release identity (installed/released versions require separate as
 |---|---|
 | App bundle identifier | `com.conadv.TorrentCore.mac` |
 | Apple Developer Team ID | `5GRR76N48V` |
-| Current version | `1.12.0` |
-| Current build | `29` |
+| Current version | `1.12.1` |
+| Current build | `30` |
 | Standalone script default DMG | `/Volumes/CA-Desktop-HD-2/Development/Deployments/DMGs/TorrentCore-macOS-App-0.8.0.dmg` |
 
 The first 0.1.0/build 1 artifact was accepted by Apple and stapled on July 26, 2026. Its SHA-256 checksum is
@@ -561,7 +561,7 @@ from [testing.md](testing.md). The standalone script still has historical defaul
 explicitly:
 
 ```bash
-./Scripts/release-macos-app.zsh --version 1.12.0 --build 29
+./Scripts/release-macos-app.zsh --version 1.12.1 --build 30
 ```
 
 The script:
@@ -582,7 +582,7 @@ directory and are removed when the script exits. The script refuses to replace a
 For a later release, supply the new values explicitly:
 
 ```bash
-./Scripts/release-macos-app.zsh --version 1.12.0 --build 29
+./Scripts/release-macos-app.zsh --version 1.12.1 --build 30
 ```
 
 The script accepts `--output-dir`, `--notary-profile`, and `--signing-identity` overrides. Run `--help` for the complete

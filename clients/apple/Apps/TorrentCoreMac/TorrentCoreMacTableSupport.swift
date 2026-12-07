@@ -810,13 +810,22 @@ enum TorrentCoreMacDateTimeStorage {
 /// `TVMazeMacFilterButtons`. Return runs Search, as it did on History and Logs.
 struct TorrentCoreMacFilterButtons: View {
     var canSearch = true
+    /// The first button's title; the Dashboard's Slow Operations graph says "Refresh" (UI-001 slice 12).
+    var searchTitle = "Search"
+    var searchSystemImage: String?
     let accessibilityPrefix: String
     let search: () -> Void
     let clear: () -> Void
     let reset: () -> Void
 
     var body: some View {
-        Button("Search", action: search)
+        Group {
+            if let searchSystemImage {
+                Button(searchTitle, systemImage: searchSystemImage, action: search)
+            } else {
+                Button(searchTitle, action: search)
+            }
+        }
             .buttonStyle(.borderedProminent)
             .keyboardShortcut(.return, modifiers: [])
             .disabled(!canSearch)
