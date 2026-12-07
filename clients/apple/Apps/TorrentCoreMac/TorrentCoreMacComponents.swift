@@ -854,3 +854,101 @@ struct TorrentCoreMacCopyButton: View {
         }
     }
 }
+
+// MARK: - Sidebars
+
+/// The width range of a sidebar the operator drags (UI-001 slice 10, TUI-035, TUI-046).
+struct TorrentCoreMacSidebarWidth {
+    let initial: Double
+    let minimum: Double
+    let maximum: Double
+
+    /// Service Settings and Settings sections, as TVMaze's section sidebars.
+    static let sections = TorrentCoreMacSidebarWidth(initial: 190, minimum: 140, maximum: 320)
+    /// The main navigation sidebar, as TVMaze's.
+    static let navigation = TorrentCoreMacSidebarWidth(initial: 220, minimum: 190, maximum: 280)
+
+    func clamped(_ width: Double) -> Double {
+        guard width.isFinite else { return initial }
+        return min(maximum, max(minimum, width))
+    }
+}
+
+/// A sidebar beside its content with one shared drag handle on the divider (UI-001 slice 10, TUI-035, TUI-046; TVMaze
+/// `TVMazeMacSectionSplit`). Each use remembers its own width under `widthKey`. It is a plain stack, not a split
+/// view, so the main window keeps the macOS 27 fix for restored split constraints.
+struct TorrentCoreMacSidebarSplit<Sidebar: View, Detail: View>: View {
+    @AppStorage private var storedWidth: Double
+    @State private var liveWidth: Double?
+    @State private var dragStartWidth: Double?
+    @State private var isResizeHandleHovered = false
+    private let width: TorrentCoreMacSidebarWidth
+    private let handleHelp: String
+    private let isSidebarPresented: Bool
+    private let sidebar: Sidebar
+    private let detail: Detail
+
+    init(
+        widthKey: String,
+        width: TorrentCoreMacSidebarWidth = .sections,
+        handleHelp: String = "Drag to resize the sections list",
+        isSidebarPresented: Bool = true,
+        @ViewBuilder sidebar: () -> Sidebar,
+        @ViewBuilder detail: () -> Detail
+    ) {
+        _storedWidth = AppStorage(wrappedValue: width.initial, widthKey)
+        self.width = width
+        self.handleHelp = handleHelp
+        self.isSidebarPresented = isSidebarPresented
+        self.sidebar = sidebar()
+        self.detail = detail()
+    }
+
+    private var displayedWidth: Double { liveWidth ?? width.clamped(storedWidth) }
+
+    var body: some View {
+        HStack(spacing: 0) {
+            if isSidebarPresented {
+                sidebar
+                    .listStyle(.sidebar)
+                    .frame(width: displayedWidth)
+                Divider()
+                    .overlay {
+                        Rectangle()
+                            .fill(isResizeHandleHovered ? TorrentCoreMacTheme.accent.opacity(0.14) : .clear)
+                            .frame(width: 9)
+                            .contentShape(Rectangle())
+                            .onContinuousHover { phase in
+                                switch phase {
+                                case .active:
+                                    isResizeHandleHovered = true
+                                    NSCursor.resizeLeftRight.set()
+                                case .ended:
+                                    isResizeHandleHovered = false
+                                    NSCursor.arrow.set()
+                                }
+                            }
+                            .gesture(
+                                DragGesture(coordinateSpace: .global)
+                                    .onChanged { value in
+                                        if dragStartWidth == nil { dragStartWidth = displayedWidth }
+                                        liveWidth = width.clamped(
+                                            (dragStartWidth ?? displayedWidth) + value.translation.width
+                                        )
+                                    }
+                                    .onEnded { _ in
+                                        if let liveWidth { storedWidth = liveWidth }
+                                        liveWidth = nil
+                                        dragStartWidth = nil
+                                    }
+                            )
+                            .help(handleHelp)
+                    }
+                    .zIndex(1)
+            }
+            detail
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+        .onDisappear { NSCursor.arrow.set() }
+    }
+}

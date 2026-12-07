@@ -72,7 +72,7 @@ existing installation does not change torrent processing until an operator enabl
 
 ### VPN Automatic Recovery
 
-The native macOS **VPN Egress → VPN Recovery** section starts with **ExpressVPN** and **PIA** switches.
+The native macOS **VPN Egress → VPN Recovery** section starts with an **ExpressVPN** / **PIA** selector.
 Exactly one is selected; selecting either deselects the other. Provider selection does not connect or disconnect a VPN.
 Existing installations default to ExpressVPN and preserve their recovery mode and delays. The native client manages
 provider selection; WebUI2 has no provider selector. Its existing ExpressVPN-labelled settings still edit the shared

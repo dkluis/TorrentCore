@@ -1,4 +1,5 @@
 import SwiftUI
+import TorrentCoreAPI
 import TorrentCoreFeatures
 
 struct TorrentCoreMacConnectionView: View {
@@ -10,10 +11,39 @@ struct TorrentCoreMacConnectionView: View {
     @State private var environment = TorrentCoreConnectionEnvironment.unclassified
     @State private var isCreating = false
     @State private var isWorking = false
-    @State private var feedback: Feedback?
+    /// The result of Test Connection for the entered address, shown in the status row until the selection or the
+    /// address changes (UI-001 slice 10, TUI-042).
+    @State private var testResult: TestResult?
+    @Environment(TorrentCoreMacMessageCenter.self) private var messages
     @State private var profilePendingDeletion: TorrentCoreConnectionProfile?
 
     var body: some View {
+        VStack(spacing: 0) {
+            header
+            Divider()
+            connectionEditor
+        }
+    }
+
+    /// Page heading (UI-001 slice 10, TUI-003; wording agreed 2026-12-07).
+    private var header: some View {
+        HStack {
+            VStack(alignment: .leading, spacing: 3) {
+                TorrentCoreMacHelpSectionTitle(
+                    title: "Connection",
+                    content: TorrentCoreHelpCatalog.Connection.currentEndpoint
+                )
+                .torrentCoreFont(.title2, weight: .semibold)
+                Text("Saved connections from this Mac to TorrentCore Services.")
+                    .torrentCoreFont(.caption)
+                    .foregroundStyle(.secondary)
+            }
+            Spacer()
+        }
+        .padding()
+    }
+
+    private var connectionEditor: some View {
         HStack(spacing: 0) {
             VStack(spacing: 0) {
                 List(session.preferences.profiles, selection: $selectedProfileID) { profile in
@@ -73,8 +103,14 @@ struct TorrentCoreMacConnectionView: View {
                     TextField("Name", text: $name)
                         .accessibilityIdentifier("connection.name")
                     LabeledContent {
-                        TextField("Service Address", text: $address)
+                        TextField(
+                            "Service Address",
+                            text: $address,
+                            prompt: Text("http://hostname:7033")
+                        )
+                            .labelsHidden()
                             .textContentType(.URL)
+                            .accessibilityLabel("Service Address")
                             .accessibilityIdentifier("connection.address")
                     } label: {
                         TorrentCoreMacHelpLabel(
@@ -95,27 +131,12 @@ struct TorrentCoreMacConnectionView: View {
                             .torrentCoreFont(.caption)
                             .foregroundStyle(.secondary)
                     }
-                } header: {
-                    TorrentCoreMacHelpSectionTitle(
-                        title: "TorrentCore Connection",
-                        content: TorrentCoreHelpCatalog.Connection.currentEndpoint
-                    )
                 }
 
                 Section {
-                    connectionState
-                }
-
-                if let feedback {
-                    Section {
-                        Label(feedback.message, systemImage: feedback.isError
-                            ? "exclamationmark.triangle"
-                            : "checkmark.circle")
-                            .foregroundStyle(feedback.isError ? TorrentCoreMacTheme.error : TorrentCoreMacTheme.success)
-                            .accessibilityIdentifier(
-                                feedback.isError ? "connection.error" : "connection.success"
-                            )
-                    }
+                    connectionStatus
+                        .accessibilityElement(children: .combine)
+                        .accessibilityIdentifier("connection.status")
                 }
 
                 Section {
@@ -165,6 +186,9 @@ struct TorrentCoreMacConnectionView: View {
         .onChange(of: selectedProfileID) { _, _ in
             loadSelectedProfile()
         }
+        .onChange(of: address) { _, _ in
+            testResult = nil
+        }
         .onChange(of: session.preferences.profiles) { _, profiles in
             if let selectedProfileID,
                !profiles.contains(where: { $0.id == selectedProfileID })
@@ -193,6 +217,34 @@ struct TorrentCoreMacConnectionView: View {
         }
     }
 
+    /// Describes the selected connection (UI-001 slice 10, TUI-042; wording agreed 2026-12-07): a Test Connection
+    /// result first, then the live state of the connection in use, "Not in use" for another saved one, and
+    /// "Not saved" for a new one.
+    @ViewBuilder
+    private var connectionStatus: some View {
+        if let testResult {
+            switch testResult {
+            case let .passed(status):
+                Label(
+                    "Test passed: \(TorrentCoreDisplayFormatter.serviceIdentity(status))",
+                    systemImage: "checkmark.circle.fill"
+                )
+                .foregroundStyle(TorrentCoreMacTheme.success)
+            case let .failed(reason):
+                Label("Test failed: \(reason)", systemImage: "exclamationmark.triangle.fill")
+                    .foregroundStyle(TorrentCoreMacTheme.error)
+            }
+        } else if isCreating || selectedProfile == nil {
+            Label("Not saved", systemImage: "network")
+                .foregroundStyle(.secondary)
+        } else if selectedProfileID != session.preferences.activeProfileID {
+            Label("Not in use", systemImage: "network")
+                .foregroundStyle(.secondary)
+        } else {
+            connectionState
+        }
+    }
+
     @ViewBuilder
     private var connectionState: some View {
         switch session.connectionState {
@@ -209,8 +261,15 @@ struct TorrentCoreMacConnectionView: View {
                 Text("Connecting…")
             }
         case .connected:
-            Label("Connected", systemImage: "checkmark.circle.fill")
-                .foregroundStyle(TorrentCoreMacTheme.success)
+            VStack(alignment: .leading, spacing: 4) {
+                Label("Connected", systemImage: "checkmark.circle.fill")
+                    .foregroundStyle(TorrentCoreMacTheme.success)
+                if let status = session.hostStatus.value {
+                    Text(TorrentCoreDisplayFormatter.serviceIdentity(status))
+                        .torrentCoreFont(.caption)
+                        .foregroundStyle(.secondary)
+                }
+            }
         case let .offline(_, attemptedAt, message):
             VStack(alignment: .leading, spacing: 4) {
                 Label("Offline", systemImage: "network.slash")
@@ -256,7 +315,7 @@ struct TorrentCoreMacConnectionView: View {
         name = profile.name
         address = profile.baseURL.absoluteString
         environment = profile.environment
-        feedback = nil
+        testResult = nil
     }
 
     private func beginNewConnection() {
@@ -265,33 +324,30 @@ struct TorrentCoreMacConnectionView: View {
         name = ""
         address = ""
         environment = .unclassified
-        feedback = nil
+        testResult = nil
     }
 
     private func testConnection() {
         isWorking = true
-        feedback = nil
+        testResult = nil
         Task {
             defer { isWorking = false }
             do {
-                let health = try await session.testConnection(address: address)
-                let serviceName = health.serviceName ?? "TorrentCore.Service"
-                feedback = Feedback(
-                    message: "Connected to \(serviceName) at the entered address.",
-                    isError: false
-                )
+                let status = try await session.testConnection(address: address)
+                let serviceName = status.serviceName ?? "TorrentCore.Service"
+                testResult = .passed(status)
+                messages.show(.success, "Connected to \(serviceName) at the entered address.")
             } catch {
-                feedback = Feedback(
-                    message: TorrentCoreMacErrorPresenter.message(error),
-                    isError: true
-                )
+                let reason = TorrentCoreMacErrorPresenter.message(error)
+                testResult = .failed(reason)
+                messages.show(.error, reason)
             }
         }
     }
 
     private func saveAndConnect() {
         isWorking = true
-        feedback = nil
+        testResult = nil
         Task {
             defer { isWorking = false }
             do {
@@ -317,21 +373,12 @@ struct TorrentCoreMacConnectionView: View {
                 await session.refresh(.connection)
 
                 if session.connectionState.isConnected {
-                    feedback = Feedback(
-                        message: "Saved and connected to \(profile.name).",
-                        isError: false
-                    )
+                    messages.show(.success, "Saved and connected to \(profile.name).")
                 } else {
-                    feedback = Feedback(
-                        message: "The connection was saved, but the service is currently unavailable.",
-                        isError: true
-                    )
+                    messages.show(.warning, "The connection was saved, but the service is currently unavailable.")
                 }
             } catch {
-                feedback = Feedback(
-                    message: TorrentCoreMacErrorPresenter.message(error),
-                    isError: true
-                )
+                messages.show(.error, TorrentCoreMacErrorPresenter.message(error))
             }
         }
     }
@@ -341,23 +388,19 @@ struct TorrentCoreMacConnectionView: View {
             return
         }
         isWorking = true
-        feedback = nil
+        testResult = nil
         Task {
             defer { isWorking = false }
             do {
                 try await session.selectProfile(id: selectedProfile.id)
                 await session.refresh(.connection)
-                feedback = Feedback(
-                    message: session.connectionState.isConnected
-                        ? "Connected to \(selectedProfile.name)."
-                        : "\(selectedProfile.name) is selected but currently unavailable.",
-                    isError: !session.connectionState.isConnected
-                )
+                if session.connectionState.isConnected {
+                    messages.show(.success, "Connected to \(selectedProfile.name).")
+                } else {
+                    messages.show(.warning, "\(selectedProfile.name) is selected but currently unavailable.")
+                }
             } catch {
-                feedback = Feedback(
-                    message: TorrentCoreMacErrorPresenter.message(error),
-                    isError: true
-                )
+                messages.show(.error, TorrentCoreMacErrorPresenter.message(error))
             }
         }
     }
@@ -376,23 +419,17 @@ struct TorrentCoreMacConnectionView: View {
                 if selectedProfileID == nil {
                     beginNewConnection()
                 }
-                feedback = Feedback(
-                    message: "Deleted \(profile.name) from this Mac.",
-                    isError: false
-                )
+                messages.show(.success, "Deleted \(profile.name) from this Mac.")
             } catch {
-                feedback = Feedback(
-                    message: TorrentCoreMacErrorPresenter.message(error),
-                    isError: true
-                )
+                messages.show(.error, TorrentCoreMacErrorPresenter.message(error))
             }
         }
     }
 }
 
 private extension TorrentCoreMacConnectionView {
-    struct Feedback {
-        let message: String
-        let isError: Bool
+    enum TestResult {
+        case passed(TorrentCoreHostStatus)
+        case failed(String)
     }
 }

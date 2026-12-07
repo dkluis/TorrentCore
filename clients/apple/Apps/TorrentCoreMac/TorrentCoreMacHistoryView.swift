@@ -353,7 +353,7 @@ struct TorrentCoreMacHistoryView: View {
     @State private var sortDescriptors: [
         TorrentCoreMacSortDescriptor<TorrentCoreMacHistorySortField>
     ]
-    @State private var notice: TorrentCoreMacNotice?
+    @Environment(TorrentCoreMacMessageCenter.self) private var messages
     @State private var magnetCopyStatus = TorrentCoreMacMagnetCopyStatus.idle
     @State private var magnetCopyResetTask: Task<Void, Never>?
 
@@ -450,7 +450,6 @@ struct TorrentCoreMacHistoryView: View {
         ) {
             historyInspector
         }
-        .torrentCoreToast(notice: $notice)
         .onChange(of: selectedHistoryKey) { _, key in
             magnetCopyResetTask?.cancel()
             magnetCopyStatus = .idle
@@ -998,15 +997,9 @@ struct TorrentCoreMacHistoryView: View {
                 rows: summaries.map(Self.exportRow),
                 fileName: "history-\(scope.rawValue)-\(TorrentCoreMacTableExport.timestamp()).csv"
             )
-            notice = .init(
-                kind: .success,
-                message: "Exported \(summaries.count.formatted()) row\(summaries.count == 1 ? "" : "s") to Downloads/\(fileURL.lastPathComponent)."
-            )
+            messages.show(.success, "Exported \(summaries.count.formatted()) row\(summaries.count == 1 ? "" : "s") to Downloads/\(fileURL.lastPathComponent).")
         } catch {
-            notice = .init(
-                kind: .error,
-                message: "Export failed: \(TorrentCoreMacErrorPresenter.message(error))"
-            )
+            messages.show(.error, "Export failed: \(TorrentCoreMacErrorPresenter.message(error))")
         }
     }
 

@@ -10,8 +10,14 @@ enum TorrentCoreMacDestination: String, CaseIterable, Identifiable {
     case logs
     case serviceSettings
     case connection
+    case settings
 
     var id: String { rawValue }
+
+    /// Views whose edits are a draft that Save applies.
+    var hasDraft: Bool {
+        self == .serviceSettings || self == .settings
+    }
 
     var title: String {
         switch self {
@@ -27,6 +33,8 @@ enum TorrentCoreMacDestination: String, CaseIterable, Identifiable {
             "Service Settings"
         case .connection:
             "Connection"
+        case .settings:
+            "Settings"
         }
     }
 
@@ -44,6 +52,8 @@ enum TorrentCoreMacDestination: String, CaseIterable, Identifiable {
             "server.rack"
         case .connection:
             "network"
+        case .settings:
+            "gearshape"
         }
     }
 }
@@ -131,14 +141,15 @@ struct TorrentCoreMacContentView: View {
     @State private var isHistoryInspectorPresented = false
     @State private var selectedLogID: Int64?
     @State private var isLogInspectorPresented = false
-    @State private var serviceSettingsDirty = false
+    /// Unsaved edits in the open Service Settings or Settings view; leaving asks to save or discard them.
+    @State private var hasUnsavedEdits = false
     @State private var pendingDestination: TorrentCoreMacDestination?
-    @State private var saveServiceSettings: (() async -> Bool)?
-    @State private var discardServiceSettings: (() -> Void)?
+    @State private var saveUnsavedEdits: (() async -> Bool)?
+    @State private var discardUnsavedEdits: (() -> Void)?
     @State private var isNavigationSidebarPresented = true
     @State private var isLoaded = false
     @State private var loadError: String?
-    @State private var toolbarActionError: String?
+    @State private var messages = TorrentCoreMacMessageCenter()
 
     init(session: TorrentCoreFeatureSession) {
         self.session = session
@@ -152,6 +163,7 @@ struct TorrentCoreMacContentView: View {
 
     var body: some View {
         mainWindow
+            .environment(messages)
             .environment(\.torrentCorePollingAllowed, !isAddMagnetPresented)
             .task {
                 await loadIfNeeded()
@@ -177,42 +189,39 @@ struct TorrentCoreMacContentView: View {
             } message: {
                 Text(loadError ?? "The saved settings could not be read.")
             }
-            .alert(
-                "Torrent Action Failed",
-                isPresented: toolbarActionErrorPresented
-            ) {
-                Button("OK", role: .cancel) {}
-            } message: {
-                Text(toolbarActionError ?? "TorrentCore could not complete the torrent action.")
-            }
             .confirmationDialog(
-                "Save Service Settings Before Leaving?",
+                "Save \(destination.title) Before Leaving?",
                 isPresented: pendingDestinationConfirmation,
                 titleVisibility: .visible
             ) {
                 Button("Save") {
                     Task {
-                        if await saveServiceSettings?() == true {
+                        if await saveUnsavedEdits?() == true {
                             finishPendingNavigation()
                         }
                     }
                 }
                 Button("Discard Changes", role: .destructive) {
-                    discardServiceSettings?()
-                    serviceSettingsDirty = false
+                    discardUnsavedEdits?()
+                    hasUnsavedEdits = false
                     finishPendingNavigation()
                 }
                 Button("Cancel", role: .cancel) {
                     pendingDestination = nil
                 }
             } message: {
-                Text("The current service-settings group has unsaved changes.")
+                Text(
+                    destination == .serviceSettings
+                        ? "The current service-settings group has unsaved changes."
+                        : "\(destination.title) has unsaved changes."
+                )
             }
             .sheet(isPresented: $isAddMagnetPresented) {
                 TorrentCoreMacAddMagnetView(session: session) { _ in
                     selectedTorrentID = nil
                     isTorrentInspectorPresented = false
-                    destination = .torrents
+                    messages.show(.success, "Added the magnet to TorrentCore.")
+                    requestNavigation(to: .torrents)
                 }
             }
     }
@@ -220,15 +229,18 @@ struct TorrentCoreMacContentView: View {
     // Stable stack layout avoids restored split constraints changing while a
     // saved profile replaces the launch placeholder on macOS 27.
     private var mainWindow: some View {
-        HStack(spacing: 0) {
-            if isNavigationSidebarPresented {
-                navigationSidebar
-                Divider()
-            }
-
+        TorrentCoreMacSidebarSplit(
+            widthKey: "TorrentCore.Mac.Navigation.SidebarWidth.v1",
+            width: .navigation,
+            handleHelp: "Drag to resize the sidebar",
+            isSidebarPresented: isNavigationSidebarPresented
+        ) {
+            navigationSidebar
+        } detail: {
             VStack(spacing: 0) {
                 mainContent
                     .torrentCoreContentBackground()
+                    .torrentCoreToast(notice: Bindable(messages).notice)
 
                 Divider()
                 connectionStatusBar
@@ -284,8 +296,6 @@ struct TorrentCoreMacContentView: View {
                 .tag(item)
                 .accessibilityIdentifier("navigation.\(item.rawValue)")
         }
-        .listStyle(.sidebar)
-        .frame(width: 220)
         .accessibilityIdentifier("navigation.sidebar")
     }
 
@@ -373,10 +383,19 @@ struct TorrentCoreMacContentView: View {
             TorrentCoreMacServiceSettingsView(
                 session: session,
                 selectedGroup: $serviceSettingsGroup,
-                dirtyChanged: { serviceSettingsDirty = $0 },
+                dirtyChanged: { hasUnsavedEdits = $0 },
                 registerLeaveActions: { save, discard in
-                    saveServiceSettings = save
-                    discardServiceSettings = discard
+                    saveUnsavedEdits = save
+                    discardUnsavedEdits = discard
+                }
+            )
+        case .settings:
+            TorrentCoreMacSettingsView(
+                session: session,
+                dirtyChanged: { hasUnsavedEdits = $0 },
+                registerLeaveActions: { save, discard in
+                    saveUnsavedEdits = save
+                    discardUnsavedEdits = discard
                 }
             )
         }
@@ -413,17 +432,6 @@ struct TorrentCoreMacContentView: View {
         )
     }
 
-    private var toolbarActionErrorPresented: Binding<Bool> {
-        Binding(
-            get: { toolbarActionError != nil },
-            set: { isPresented in
-                if !isPresented {
-                    toolbarActionError = nil
-                }
-            }
-        )
-    }
-
     /// The one Refresh (⌘R): it turns into a spinner while the open view loads (UI-001 slice 5, B-07).
     @ViewBuilder
     private var manualRefreshButton: some View {
@@ -447,11 +455,12 @@ struct TorrentCoreMacContentView: View {
         }
     }
 
-    /// Refresh is unavailable without a connection and while Service Settings has unsaved edits (Native UI Baseline).
+    /// Refresh is unavailable without a connection and while Service Settings or Settings has unsaved edits (Native UI
+    /// Baseline).
     private var canRefreshVisibleView: Bool {
         session.activeProfile != nil
             && isLoaded
-            && !(destination == .serviceSettings && serviceSettingsDirty)
+            && !(destination.hasDraft && hasUnsavedEdits)
     }
 
     /// The load state of the open view's data; Connection has none of its own.
@@ -462,7 +471,7 @@ struct TorrentCoreMacContentView: View {
         case .history: session.history.phase
         case .logs: session.logs.phase
         case .serviceSettings: session.runtimeSettings.phase
-        case .connection: nil
+        case .connection, .settings: nil
         }
     }
 
@@ -478,7 +487,7 @@ struct TorrentCoreMacContentView: View {
         case .history: session.history.lastSuccessfulAt
         case .logs: session.logs.lastSuccessfulAt
         case .serviceSettings: session.runtimeSettings.lastSuccessfulAt
-        case .connection: nil
+        case .connection, .settings: nil
         }
     }
 
@@ -541,7 +550,7 @@ struct TorrentCoreMacContentView: View {
             selectedHistoryTorrentID != nil || isHistoryInspectorPresented
         case .logs:
             selectedLogID != nil || isLogInspectorPresented
-        case .dashboard, .serviceSettings, .connection:
+        case .dashboard, .serviceSettings, .connection, .settings:
             false
         }
     }
@@ -554,7 +563,7 @@ struct TorrentCoreMacContentView: View {
             isHistoryInspectorPresented
         case .logs:
             isLogInspectorPresented
-        case .dashboard, .serviceSettings, .connection:
+        case .dashboard, .serviceSettings, .connection, .settings:
             false
         }
     }
@@ -576,7 +585,7 @@ struct TorrentCoreMacContentView: View {
             isHistoryInspectorPresented.toggle()
         case .logs:
             isLogInspectorPresented.toggle()
-        case .dashboard, .serviceSettings, .connection:
+        case .dashboard, .serviceSettings, .connection, .settings:
             return
         }
         updateFeatureContext()
@@ -694,7 +703,7 @@ struct TorrentCoreMacContentView: View {
             do {
                 try await action(selectedTorrentSummary)
             } catch {
-                toolbarActionError = TorrentCoreMacErrorPresenter.message(error)
+                messages.show(.error, TorrentCoreMacErrorPresenter.message(error))
             }
         }
     }
@@ -764,7 +773,8 @@ struct TorrentCoreMacContentView: View {
             return
         }
         switch destination {
-        case .connection:
+        case .connection, .settings:
+            // Neither has Service data of its own; the connection is still checked for the status bar.
             session.setContext(.connection)
         case .dashboard:
             session.setContext(.dashboard)
@@ -790,14 +800,14 @@ struct TorrentCoreMacContentView: View {
 
     private func finishPendingNavigation() {
         guard let pendingDestination else { return }
-        serviceSettingsDirty = false
+        hasUnsavedEdits = false
         self.pendingDestination = nil
         destination = pendingDestination
     }
 
     private func requestNavigation(to requestedDestination: TorrentCoreMacDestination) {
         guard requestedDestination != destination else { return }
-        if destination == .serviceSettings, serviceSettingsDirty {
+        if destination.hasDraft, hasUnsavedEdits {
             pendingDestination = requestedDestination
         } else {
             destination = requestedDestination
@@ -1047,6 +1057,14 @@ struct TorrentCoreMacNavigationCommands: Commands {
             navigationButton("Logs", destination: .logs, key: "4")
             navigationButton("Service Settings", destination: .serviceSettings, key: "5")
             navigationButton("Connection", destination: .connection, key: "6")
+        }
+        // Settings is a main-window destination (UI-001 slice 10, TUI-043).
+        CommandGroup(replacing: .appSettings) {
+            Button("Settings…") {
+                destination?.wrappedValue = .settings
+            }
+            .keyboardShortcut(",", modifiers: .command)
+            .disabled(destination == nil)
         }
     }
 

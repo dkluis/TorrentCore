@@ -324,10 +324,13 @@ public final class TorrentCoreFeatureSession {
         preferences = updatedPreferences
     }
 
-    public func testConnection(address: String) async throws -> TorrentCoreServiceHealth {
+    /// Checks the Service at `address` as connecting does, and returns its host status so Connection can name the
+    /// Service version and build it reached (UI-001 slice 10, TUI-042).
+    public func testConnection(address: String) async throws -> TorrentCoreHostStatus {
         let profile = try TorrentCoreConnectionProfile(name: "Connection Test", address: address)
         let testClient = try clientFactory.makeClient(baseURL: profile.baseURL)
-        return try await testClient.probe()
+        _ = try await testClient.probe()
+        return try await testClient.hostStatus()
     }
 
     public func setContext(_ context: TorrentCoreFeatureContext) {

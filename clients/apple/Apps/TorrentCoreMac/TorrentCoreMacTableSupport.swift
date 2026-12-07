@@ -620,12 +620,26 @@ struct TorrentCoreMacNotice: Identifiable, Equatable {
     let message: String
 }
 
+/// The window's one message box (UI-001 slice 10, B-25): every operator action reports here, green when it completed,
+/// orange when it completed but a further step did not, red when it did not complete. A newer message replaces the
+/// shown one. Sheets keep their own box, as the window's would sit behind them.
+@MainActor
+@Observable
+final class TorrentCoreMacMessageCenter {
+    var notice: TorrentCoreMacNotice?
+
+    func show(_ kind: TorrentCoreMacNoticeKind, _ message: String) {
+        notice = TorrentCoreMacNotice(kind: kind, message: message)
+    }
+}
+
 private struct TorrentCoreMacToastModifier: ViewModifier {
     @Binding var notice: TorrentCoreMacNotice?
 
     func body(content: Content) -> some View {
+        // Lower left of the content (operator, 2026-12-07; the baseline's upper right changes in TVMaze too).
         content
-            .overlay(alignment: .topTrailing) {
+            .overlay(alignment: .bottomLeading) {
                 if let notice {
                     HStack(alignment: .top, spacing: 10) {
                         Image(systemName: notice.kind.systemImage)
@@ -657,15 +671,15 @@ private struct TorrentCoreMacToastModifier: ViewModifier {
                         in: RoundedRectangle(cornerRadius: 10)
                     )
                     .shadow(color: .black.opacity(0.28), radius: 12, y: 5)
-                    .padding(.top, 16)
-                    .padding(.trailing, 18)
-                    .transition(.move(edge: .top).combined(with: .opacity))
+                    .padding(.bottom, 16)
+                    .padding(.leading, 18)
+                    .transition(.move(edge: .bottom).combined(with: .opacity))
                     .accessibilityElement(children: .combine)
                     .accessibilityLabel("\(notice.kind.title): \(notice.message)")
                     .zIndex(100)
                     .task(id: notice.id) {
                         guard notice.kind.dismissesAutomatically else { return }
-                        try? await Task.sleep(for: .seconds(5))
+                        try? await Task.sleep(for: .seconds(6))
                         guard !Task.isCancelled, self.notice?.id == notice.id else { return }
                         withAnimation(.easeInOut(duration: 0.18)) {
                             self.notice = nil

@@ -12,8 +12,11 @@ func macNavigationDestinationsExposeStableAccessibleMetadata() {
         "logs",
         "serviceSettings",
         "connection",
+        "settings",
     ])
     #expect(TorrentCoreMacDestination.connection.title == "Connection")
+    #expect(TorrentCoreMacDestination.settings.title == "Settings")
+    #expect(TorrentCoreMacDestination.allCases.filter(\.hasDraft) == [.serviceSettings, .settings])
     #expect(TorrentCoreMacDestination.dashboard.systemImage.isEmpty == false)
     #expect(TorrentCoreMacDestination.torrents.systemImage.isEmpty == false)
     #expect(TorrentCoreMacDestination.history.title == "History")
@@ -595,4 +598,42 @@ func overlaysUseThePopoverHoverNote() throws {
         }
     }
     #expect(violations.isEmpty, "Use torrentCoreHelp inside overlays: \(violations.joined(separator: ", "))")
+}
+
+@Test
+func messagesShareOneLowerLeftBoxAndSettingsIsAMainWindowView() throws {
+    // UI-001 slice 10 (B-25, TUI-043, TUI-002, B-03): one message box in the lower left of the window instead of
+    // action-failure dialogs, Settings in the main window instead of its own window, and checkboxes for yes/no
+    // settings.
+    let appFolder = URL(fileURLWithPath: #filePath)
+        .deletingLastPathComponent()
+        .deletingLastPathComponent()
+        .deletingLastPathComponent()
+        .appendingPathComponent("Apps/TorrentCoreMac", isDirectory: true)
+    let files = try FileManager.default.contentsOfDirectory(atPath: appFolder.path)
+        .filter { $0.hasSuffix(".swift") }
+        .sorted()
+    var sources: [String: String] = [:]
+    for file in files {
+        sources[file] = try String(contentsOf: appFolder.appendingPathComponent(file), encoding: .utf8)
+    }
+
+    let failureDialogs = sources.filter { $0.value.contains("Action Failed") }.keys.sorted()
+    #expect(failureDialogs.isEmpty, "Action failures go to the message box: \(failureDialogs)")
+
+    let switches = sources.filter { $0.value.contains(".toggleStyle(.switch)") }.keys.sorted()
+    #expect(switches.isEmpty, "Yes/no settings are checkboxes: \(switches)")
+
+    let app = try #require(sources["TorrentCoreMacApp.swift"])
+    #expect(!app.contains("Settings {"), "Settings is a main-window destination, not a Settings scene")
+
+    let support = try #require(sources["TorrentCoreMacTableSupport.swift"])
+    #expect(support.contains(".overlay(alignment: .bottomLeading)"), "The message box sits in the lower left")
+
+    let ownToasts = sources
+        .filter { $0.key != "TorrentCoreMacContentView.swift" && $0.key != "TorrentCoreMacTorrentDiagnosticsView.swift" }
+        .filter { $0.value.contains(".torrentCoreToast(") }
+        .keys
+        .sorted()
+    #expect(ownToasts.isEmpty, "Views use the window message box: \(ownToasts)")
 }

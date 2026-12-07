@@ -87,13 +87,6 @@ struct TorrentCoreMacApp: App {
             ToolbarCommands()
             TorrentCoreMacTextSizeCommands()
         }
-
-        Settings {
-            TorrentCoreMacSettingsView(session: session)
-                .torrentCoreTextSize(textSize)
-                .tint(TorrentCoreMacTheme.accent)
-                .preferredColorScheme(appearance.colorScheme)
-        }
     }
 
     private var appearance: TorrentCoreMacAppearance {

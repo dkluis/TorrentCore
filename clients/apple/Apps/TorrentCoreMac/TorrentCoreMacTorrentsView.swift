@@ -362,9 +362,7 @@ struct TorrentCoreMacTorrentsView: View {
         TorrentCoreMacSortDescriptor<TorrentCoreMacTorrentSortField>
     ]
     @State private var isActing = false
-    @State private var actionError: String?
-    @State private var actionMessage: String?
-    @State private var notice: TorrentCoreMacNotice?
+    @Environment(TorrentCoreMacMessageCenter.self) private var messages
     @State private var pendingRemoval: PendingRemoval?
     @State private var isPeersPresented = false
     @State private var isTrackersPresented = false
@@ -508,7 +506,6 @@ struct TorrentCoreMacTorrentsView: View {
                 }
             )
         }
-        .torrentCoreToast(notice: $notice)
         .sheet(isPresented: $isPeersPresented) {
             if let selectedItem, let torrentID = selectedItem.summary.torrentID {
                 TorrentCoreMacPeersSheet(
@@ -617,17 +614,6 @@ struct TorrentCoreMacTorrentsView: View {
                 "Ask TorrentCore to invoke the completion callback again for the selected torrent?"
             )
         }
-        .alert(
-            "Torrent Action Failed",
-            isPresented: Binding(
-                get: { actionError != nil },
-                set: { if !$0 { actionError = nil } }
-            )
-        ) {
-            Button("OK", role: .cancel) {}
-        } message: {
-            Text(actionError ?? "TorrentCore could not complete the action.")
-        }
         .torrentCoreRefreshWhileVisible(
             session: session,
             context: refreshContext,
@@ -709,11 +695,6 @@ struct TorrentCoreMacTorrentsView: View {
                 ProgressView()
                     .controlSize(.small)
                     .accessibilityLabel("Torrent action in progress")
-            } else if let actionMessage {
-                Text(actionMessage)
-                    .torrentCoreFont(.caption)
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
             }
         }
         .padding(12)
@@ -1370,15 +1351,9 @@ struct TorrentCoreMacTorrentsView: View {
                 rows: rows.map { Self.exportRow($0.summary) },
                 fileName: "torrents-\(scope.rawValue)-\(TorrentCoreMacTableExport.timestamp()).csv"
             )
-            notice = .init(
-                kind: .success,
-                message: "Exported \(rows.count.formatted()) row\(rows.count == 1 ? "" : "s") to Downloads/\(fileURL.lastPathComponent)."
-            )
+            messages.show(.success, "Exported \(rows.count.formatted()) row\(rows.count == 1 ? "" : "s") to Downloads/\(fileURL.lastPathComponent).")
         } catch {
-            notice = .init(
-                kind: .error,
-                message: "Export failed: \(TorrentCoreMacErrorPresenter.message(error))"
-            )
+            messages.show(.error, "Export failed: \(TorrentCoreMacErrorPresenter.message(error))")
         }
     }
 
@@ -1583,15 +1558,13 @@ struct TorrentCoreMacTorrentsView: View {
             return
         }
         isActing = true
-        actionError = nil
-        actionMessage = nil
         Task {
             defer { isActing = false }
             do {
                 try await operation()
-                actionMessage = successMessage
+                messages.show(.success, successMessage)
             } catch {
-                actionError = TorrentCoreMacErrorPresenter.message(error)
+                messages.show(.error, TorrentCoreMacErrorPresenter.message(error))
             }
         }
     }
@@ -1980,34 +1953,58 @@ struct TorrentCoreMacAddMagnetView: View {
 
     @State private var magnetURI = ""
     @State private var selectedCategoryKey: String?
+    /// Set once the operator picks a category, so the `TV` start no longer applies.
+    @State private var hasChosenCategory = false
     @State private var isSubmitting = false
     @State private var errorMessage: String?
     @FocusState private var isMagnetURIFieldFocused: Bool
 
     var body: some View {
+        // A labelled form with a close button (UI-001 slice 10, TUI-023).
         VStack(alignment: .leading, spacing: 18) {
-            Text("Add Magnet")
-                .torrentCoreFont(.title2, weight: .semibold)
-
-            TextEditor(text: $magnetURI)
-                .torrentCoreFont(.body, monospaced: true)
-                .frame(minHeight: 130)
-                .focused($isMagnetURIFieldFocused)
-                .overlay {
-                    RoundedRectangle(cornerRadius: 6)
-                        .stroke(.separator)
+            HStack {
+                Text("Add Magnet")
+                    .torrentCoreFont(.title2, weight: .semibold)
+                Spacer()
+                Button("Close", systemImage: "xmark") {
+                    dismiss()
                 }
-                .accessibilityLabel("Magnet URI")
-                .accessibilityIdentifier("addMagnet.uri")
+                .labelStyle(.iconOnly)
+                .keyboardShortcut(.cancelAction)
+                .disabled(isSubmitting)
+                .help("Close")
+                .accessibilityIdentifier("addMagnet.close")
+            }
 
-            Picker("Category", selection: $selectedCategoryKey) {
-                Text("Uncategorized").tag(String?.none)
-                ForEach(enabledCategories, id: \.key) { category in
-                    Text(category.displayName ?? category.key ?? "Category")
-                        .tag(category.key)
+            Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: 12, verticalSpacing: 12) {
+                GridRow {
+                    Text("Category")
+                        .gridColumnAlignment(.trailing)
+                    Picker("Category", selection: categorySelection) {
+                        Text("Uncategorized").tag(String?.none)
+                        ForEach(enabledCategories, id: \.key) { category in
+                            Text(category.displayName ?? category.key ?? "Category")
+                                .tag(category.key)
+                        }
+                    }
+                    .labelsHidden()
+                    .fixedSize()
+                    .accessibilityIdentifier("addMagnet.category")
+                }
+                GridRow(alignment: .top) {
+                    Text("Magnet URI")
+                    TextEditor(text: $magnetURI)
+                        .torrentCoreFont(.body, monospaced: true)
+                        .frame(minHeight: 130)
+                        .focused($isMagnetURIFieldFocused)
+                        .overlay {
+                            RoundedRectangle(cornerRadius: 6)
+                                .stroke(.separator)
+                        }
+                        .accessibilityLabel("Magnet URI")
+                        .accessibilityIdentifier("addMagnet.uri")
                 }
             }
-            .accessibilityIdentifier("addMagnet.category")
 
             categoryStatus
 
@@ -2022,14 +2019,9 @@ struct TorrentCoreMacAddMagnetView: View {
             }
 
             HStack {
-                Button("Cancel", role: .cancel) {
-                    dismiss()
-                }
-                .keyboardShortcut(.cancelAction)
-
                 Spacer()
 
-                Button("Add Magnet") {
+                Button("Add Magnet", systemImage: "plus.circle") {
                     submit()
                 }
                 .buttonStyle(.borderedProminent)
@@ -2050,6 +2042,10 @@ struct TorrentCoreMacAddMagnetView: View {
         }
         .onChange(of: magnetURI) {
             errorMessage = nil
+        }
+        .onAppear(perform: startOnTVCategory)
+        .onChange(of: enabledCategories.compactMap(\.key)) {
+            startOnTVCategory()
         }
         .task(id: session.activeProfile?.id) {
             guard session.activeProfile != nil else {
@@ -2088,6 +2084,26 @@ struct TorrentCoreMacAddMagnetView: View {
             EmptyView()
         }
     }
+
+    private var categorySelection: Binding<String?> {
+        Binding(
+            get: { selectedCategoryKey },
+            set: {
+                selectedCategoryKey = $0
+                hasChosenCategory = true
+            }
+        )
+    }
+
+    /// Category starts on the enabled `TV` category, else Uncategorized (UI-001 slice 10, TUI-023).
+    private func startOnTVCategory() {
+        guard !hasChosenCategory else { return }
+        selectedCategoryKey = enabledCategories.contains { $0.key == Self.startCategoryKey }
+            ? Self.startCategoryKey
+            : nil
+    }
+
+    private static let startCategoryKey = "TV"
 
     private var validatedMagnetURI: String? {
         let trimmedMagnet = magnetURI.trimmingCharacters(in: .whitespacesAndNewlines)

@@ -185,12 +185,10 @@ struct TorrentCoreMacLogsView: View {
     /// The fields as edited; Search applies them.
     @State private var draft: TorrentCoreMacLogFilters
     @State private var isDeleteConfirmationPresented = false
-    @State private var actionMessage: String?
-    @State private var actionError: String?
     @State private var sortDescriptors: [
         TorrentCoreMacSortDescriptor<TorrentCoreMacLogSortField>
     ]
-    @State private var notice: TorrentCoreMacNotice?
+    @Environment(TorrentCoreMacMessageCenter.self) private var messages
 
     init(
         session: TorrentCoreFeatureSession,
@@ -273,7 +271,6 @@ struct TorrentCoreMacLogsView: View {
         ) {
             logInspector
         }
-        .torrentCoreToast(notice: $notice)
         .onChange(of: selectedLogID) { _, value in
             isInspectorPresented = value != nil
         }
@@ -311,26 +308,6 @@ struct TorrentCoreMacLogsView: View {
             Text(
                 "Delete log entries associated with torrents that no longer have a current or historical torrent record? Other service logs are kept."
             )
-        }
-        .alert(
-            "Log Action Failed",
-            isPresented: Binding(
-                get: { actionError != nil },
-                set: { if !$0 { actionError = nil } }
-            )
-        ) {
-            Button("OK", role: .cancel) {}
-        } message: {
-            Text(actionError ?? "TorrentCore could not complete the log action.")
-        }
-        .overlay(alignment: .bottom) {
-            if let actionMessage {
-                Text(actionMessage)
-                    .padding(10)
-                    .background(.regularMaterial, in: Capsule())
-                    .padding()
-                    .onTapGesture { self.actionMessage = nil }
-            }
         }
         .task(id: session.activeProfile?.id) {
             await session.refreshActivityLogFilterOptions()
@@ -614,15 +591,9 @@ struct TorrentCoreMacLogsView: View {
                 rows: logs.map(Self.exportRow),
                 fileName: "logs-\(scope.rawValue)-\(TorrentCoreMacTableExport.timestamp()).csv"
             )
-            notice = .init(
-                kind: .success,
-                message: "Exported \(logs.count.formatted()) row\(logs.count == 1 ? "" : "s") to Downloads/\(fileURL.lastPathComponent)."
-            )
+            messages.show(.success, "Exported \(logs.count.formatted()) row\(logs.count == 1 ? "" : "s") to Downloads/\(fileURL.lastPathComponent).")
         } catch {
-            notice = .init(
-                kind: .error,
-                message: "Export failed: \(TorrentCoreMacErrorPresenter.message(error))"
-            )
+            messages.show(.error, "Export failed: \(TorrentCoreMacErrorPresenter.message(error))")
         }
     }
 
@@ -914,9 +885,9 @@ struct TorrentCoreMacLogsView: View {
         Task {
             do {
                 let result = try await session.deleteOrphanedLogs()
-                actionMessage = "Deleted \(result.deletedLogEntryCount.formatted()) orphaned log entries."
+                messages.show(.success, "Deleted \(result.deletedLogEntryCount.formatted()) orphaned log entries.")
             } catch {
-                actionError = TorrentCoreMacErrorPresenter.message(error)
+                messages.show(.error, TorrentCoreMacErrorPresenter.message(error))
             }
         }
     }

@@ -176,6 +176,16 @@ public enum TorrentCoreDisplayFormatter {
         value.formatted(.number.precision(.fractionLength(1))) + "%"
     }
 
+    /// "TorrentCore Service <version> (<build>)", the build cut to 12 characters as the Dashboard shows it
+    /// (UI-001 slice 10, TUI-042).
+    public static func serviceIdentity(_ status: TorrentCoreHostStatus) -> String {
+        let version = status.serviceVersion.flatMap { $0.isEmpty ? nil : $0 } ?? missing
+        guard let build = status.serviceBuild, !build.isEmpty else {
+            return "TorrentCore Service \(version)"
+        }
+        return "TorrentCore Service \(version) (\(build.prefix(12)))"
+    }
+
     /// Local `yyyy-MM-dd HH:mm:ss`, 24-hour (Native UI Baseline, Dates and Times).
     public static func timestamp(_ value: Date?) -> String {
         guard let value else {

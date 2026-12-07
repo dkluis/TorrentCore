@@ -267,6 +267,32 @@ func changingFeatureContextDoesNotChangeUnrelatedSnapshotPhases() async throws {
 
 @Test
 @MainActor
+func testConnectionReadsTheServiceItReached() async throws {
+    let profile = try TorrentCoreConnectionProfile(
+        name: "Tested",
+        address: "http://tested.test:7033"
+    )
+    let client = FakeServiceClient(torrents: [])
+    let session = TorrentCoreFeatureSession(
+        profileStore: MemoryProfileStore(.init()),
+        clientFactory: FakeClientFactory(clients: [profile.baseURL: client])
+    )
+
+    let status = try await session.testConnection(address: "http://tested.test:7033")
+
+    let calls = await client.calls
+    #expect(calls.probe == 1)
+    #expect(calls.hostStatus == 1)
+    #expect(status.serviceVersion == "1.0.0")
+    #expect(
+        TorrentCoreDisplayFormatter.serviceIdentity(status)
+            == "TorrentCore Service 1.0.0 (0123456789ab)"
+    )
+    #expect(session.connectionState == .noProfile)
+}
+
+@Test
+@MainActor
 func refreshOnlyLoadsTheOpenFeatureContext() async throws {
     let profile = try TorrentCoreConnectionProfile(
         name: "Context",

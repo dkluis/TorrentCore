@@ -108,8 +108,7 @@ struct TorrentCoreMacServiceSettingsView: View {
     @State private var pendingCleanup: CleanupAction?
     @State private var logCleanupDate = Date()
     @State private var historyCleanupDate = Date()
-    @State private var actionMessage: String?
-    @State private var actionError: String?
+    @Environment(TorrentCoreMacMessageCenter.self) private var messages
 
     init(
         session: TorrentCoreFeatureSession,
@@ -127,15 +126,12 @@ struct TorrentCoreMacServiceSettingsView: View {
     }
 
     var body: some View {
-        HStack(spacing: 0) {
+        TorrentCoreMacSidebarSplit(widthKey: "TorrentCore.Mac.ServiceSettings.SectionsWidth.v1") {
             List(SettingsGroup.allCases, selection: groupSelection) { group in
                 Label(group.title, systemImage: group.systemImage)
                     .tag(group)
             }
-            .frame(width: 210)
-
-            Divider()
-
+        } detail: {
             VStack(spacing: 0) {
                 header
                 Divider()
@@ -267,17 +263,6 @@ struct TorrentCoreMacServiceSettingsView: View {
         } message: {
             Text(cleanupConfirmationMessage)
         }
-        .alert(
-            "Service Settings Action Failed",
-            isPresented: Binding(
-                get: { actionError != nil },
-                set: { if !$0 { actionError = nil } }
-            )
-        ) {
-            Button("OK", role: .cancel) {}
-        } message: {
-            Text(actionError ?? "TorrentCore could not complete the settings action.")
-        }
     }
 
     private var header: some View {
@@ -285,19 +270,13 @@ struct TorrentCoreMacServiceSettingsView: View {
             VStack(alignment: .leading, spacing: 3) {
                 Text(selectedGroup.title)
                     .torrentCoreFont(.title2, weight: .semibold)
-                if let actionMessage {
-                    Text(actionMessage)
-                        .torrentCoreFont(.caption)
-                        .foregroundStyle(.secondary)
-                } else {
-                    Text(
-                        selectedGroup == .cleanup
-                            ? "Cleanup actions permanently delete eligible records from the connected TorrentCore installation."
-                            : "Changes are saved to the connected TorrentCore installation."
-                    )
-                        .torrentCoreFont(.caption)
-                        .foregroundStyle(.secondary)
-                }
+                Text(
+                    selectedGroup == .cleanup
+                        ? "Cleanup actions permanently delete eligible records from the connected TorrentCore installation."
+                        : "Changes are saved to the connected TorrentCore installation."
+                )
+                    .torrentCoreFont(.caption)
+                    .foregroundStyle(.secondary)
             }
             Spacer()
             if isSaving || isPerformingCleanup || session.activeMutation != nil {
@@ -435,6 +414,7 @@ struct TorrentCoreMacServiceSettingsView: View {
                             content: TorrentCoreHelpCatalog.Settings.deleteLogsForCompletedTorrents
                         )
                     }
+                    .toggleStyle(.checkbox)
                 }
                 validationMessage
             }
@@ -508,6 +488,7 @@ struct TorrentCoreMacServiceSettingsView: View {
                             content: TorrentCoreHelpCatalog.Settings.engineAllowPeerExchange
                         )
                     }
+                    .toggleStyle(.checkbox)
                     choiceField(
                         selection: draft.engineEncryptionMode,
                         choices: engineEncryptionModes,
@@ -575,6 +556,7 @@ struct TorrentCoreMacServiceSettingsView: View {
                             content: TorrentCoreHelpCatalog.Settings.vpnEgressValidationEnabled
                         )
                     }
+                    .toggleStyle(.checkbox)
                     stringField(
                         "Public IP endpoint",
                         text: draft.vpnEgressValidationEndpoint,
@@ -609,12 +591,15 @@ struct TorrentCoreMacServiceSettingsView: View {
                     )
                 }
                 Section("VPN Recovery") {
-                    Toggle("ExpressVPN", isOn: draft.expressVPNSelected)
-                        .toggleStyle(.switch)
-                        .accessibilityIdentifier("serviceSettings.expressVPNSelected")
-                    Toggle("PIA", isOn: draft.piaSelected)
-                        .toggleStyle(.switch)
-                        .accessibilityIdentifier("serviceSettings.piaSelected")
+                    // One of two, as the Service stores it (UI-001 slice 10, B-03).
+                    Picker("VPN Recovery", selection: draft.vpnRecoveryProvider) {
+                        Text("ExpressVPN").tag("ExpressVPN")
+                        Text("PIA").tag("PIA")
+                    }
+                    .labelsHidden()
+                    .pickerStyle(.segmented)
+                    .fixedSize()
+                    .accessibilityIdentifier("serviceSettings.vpnRecoveryProvider")
                     if draft.wrappedValue.piaSelected {
                         Text("PIA background mode must be enabled on the Service host. Recovery preserves your PIA connection settings.")
                             .torrentCoreFont(.caption)
@@ -657,6 +642,7 @@ struct TorrentCoreMacServiceSettingsView: View {
                             content: TorrentCoreHelpCatalog.Settings.runtimeTickDurationSummaryEnabled
                         )
                     }
+                    .toggleStyle(.checkbox)
                 }
                 Text(
                     "This setting controls synchronization timing summaries and optional payload-rejection Debug records. Errors, slow-operation warnings, and torrent processing remain enabled."
@@ -674,6 +660,7 @@ struct TorrentCoreMacServiceSettingsView: View {
                             content: TorrentCoreHelpCatalog.Settings.completionCallbackEnabled
                         )
                     }
+                    .toggleStyle(.checkbox)
                     stringField(
                         "Command path",
                         text: optionalString(draft.completionCallbackCommandPath),
@@ -897,9 +884,10 @@ struct TorrentCoreMacServiceSettingsView: View {
                             .accessibilityIdentifier(
                                 "serviceSettings.category.\(key).displayName"
                             )
+                        // Grows with the window (UI-001 slice 10, TUI-038).
                         TextField("Download root path", text: draft.downloadRootPath)
                             .labelsHidden()
-                            .frame(width: 300)
+                            .frame(minWidth: 300, maxWidth: .infinity)
                             .accessibilityIdentifier(
                                 "serviceSettings.category.\(key).downloadRootPath"
                             )
@@ -1381,8 +1369,6 @@ struct TorrentCoreMacServiceSettingsView: View {
         }
         guard isDirty, isCurrentDraftValid, !isSaving else { return !isDirty }
         isSaving = true
-        actionError = nil
-        actionMessage = nil
         defer { isSaving = false }
 
         do {
@@ -1398,19 +1384,19 @@ struct TorrentCoreMacServiceSettingsView: View {
                     )
                 }
                 loadCategoryDrafts()
-                actionMessage = changes.count == 1
+                messages.show(.success, changes.count == 1
                     ? "Saved 1 category."
-                    : "Saved \(changes.count) categories."
+                    : "Saved \(changes.count) categories.")
             } else {
                 guard let runtimeDraft else { return false }
                 let updated = try await session.updateRuntimeSettings(runtimeDraft)
                 self.runtimeDraft = TorrentCoreRuntimeSettingsUpdate(settings: updated)
-                actionMessage = "Saved \(selectedGroup.title)."
+                messages.show(.success, "Saved \(selectedGroup.title).")
             }
             dirtyChanged(false)
             return true
         } catch {
-            actionError = TorrentCoreMacErrorPresenter.message(error)
+            messages.show(.error, TorrentCoreMacErrorPresenter.message(error))
             return false
         }
     }
@@ -1424,7 +1410,7 @@ struct TorrentCoreMacServiceSettingsView: View {
         } else if let settings = session.runtimeSettings.value {
             runtimeDraft = TorrentCoreRuntimeSettingsUpdate(settings: settings)
         }
-        actionMessage = "Reverted unsaved \(selectedGroup.title) changes."
+        messages.show(.success, "Reverted unsaved \(selectedGroup.title) changes.")
         dirtyChanged(false)
     }
 
@@ -1488,16 +1474,15 @@ struct TorrentCoreMacServiceSettingsView: View {
         logCleanupDate = defaults.logs
         historyCleanupDate = defaults.history
         pendingCleanup = nil
-        actionMessage = nil
     }
 
     private func requestCleanup(_ action: CleanupAction) {
         if action == .logEntries, isFutureCleanupDate(logCleanupDate) {
-            actionError = "Log Entries Up To Date cannot be in the future."
+            messages.show(.error, "Log Entries Up To Date cannot be in the future.")
             return
         }
         if action == .historyRecords, isFutureCleanupDate(historyCleanupDate) {
-            actionError = "History Records Up To Date cannot be in the future."
+            messages.show(.error, "History Records Up To Date cannot be in the future.")
             return
         }
         pendingCleanup = action
@@ -1511,8 +1496,6 @@ struct TorrentCoreMacServiceSettingsView: View {
         pendingCleanup = nil
         Task {
             isPerformingCleanup = true
-            actionError = nil
-            actionMessage = nil
             defer { isPerformingCleanup = false }
 
             do {
@@ -1521,24 +1504,24 @@ struct TorrentCoreMacServiceSettingsView: View {
                     let result = try await session.cleanupLogs(
                         upToDate: Self.cleanupDateFormatter.string(from: logCleanupDate)
                     )
-                    actionMessage = result.deletedRecordCount == 1
+                    messages.show(.success, result.deletedRecordCount == 1
                         ? "Deleted 1 log entry."
-                        : "Deleted \(result.deletedRecordCount) log entries."
+                        : "Deleted \(result.deletedRecordCount) log entries.")
                 case .historyRecords:
                     let result = try await session.cleanupHistory(
                         upToDate: Self.cleanupDateFormatter.string(from: historyCleanupDate)
                     )
-                    actionMessage = result.deletedRecordCount == 1
+                    messages.show(.success, result.deletedRecordCount == 1
                         ? "Deleted 1 history record."
-                        : "Deleted \(result.deletedRecordCount) history records."
+                        : "Deleted \(result.deletedRecordCount) history records.")
                 case .orphanedTorrentLogs:
                     let result = try await session.deleteOrphanedLogs()
-                    actionMessage = result.deletedLogEntryCount == 1
+                    messages.show(.success, result.deletedLogEntryCount == 1
                         ? "Deleted 1 orphaned torrent log entry."
-                        : "Deleted \(result.deletedLogEntryCount) orphaned torrent log entries."
+                        : "Deleted \(result.deletedLogEntryCount) orphaned torrent log entries.")
                 }
             } catch {
-                actionError = TorrentCoreMacErrorPresenter.message(error)
+                messages.show(.error, TorrentCoreMacErrorPresenter.message(error))
             }
         }
     }
@@ -1556,9 +1539,9 @@ struct TorrentCoreMacServiceSettingsView: View {
         Task {
             do {
                 _ = try await session.restartService()
-                actionMessage = "TorrentCore restarted and reconnected."
+                messages.show(.success, "TorrentCore restarted and reconnected.")
             } catch {
-                actionError = TorrentCoreMacErrorPresenter.message(error)
+                messages.show(.error, TorrentCoreMacErrorPresenter.message(error))
             }
         }
     }
