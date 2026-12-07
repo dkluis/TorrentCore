@@ -94,29 +94,6 @@ private actor TorrentCoreFixtureServiceClient: TorrentCoreServiceClientProtocol 
         return status
     }
 
-    func dashboardLifecycle() async throws -> TorrentCoreDashboardLifecycle {
-        var lifecycle = TorrentCorePreviewFixtures.dashboardLifecycle
-        lifecycle.recentEvents = [
-            TorrentCoreLifecycleEvent(
-                category: "Host",
-                eventType: "StartupReady",
-                level: "Information",
-                message: "Fixture TorrentCore service is ready.",
-                occurredAt: TorrentCorePreviewFixtures.checkedAt,
-                torrentID: nil
-            ),
-            TorrentCoreLifecycleEvent(
-                category: "Torrent",
-                eventType: "TorrentAdded",
-                level: "Information",
-                message: "Preview Torrent was added.",
-                occurredAt: TorrentCorePreviewFixtures.checkedAt.addingTimeInterval(-300),
-                torrentID: TorrentCorePreviewFixtures.torrentID
-            ),
-        ]
-        return lifecycle
-    }
-
     func torrents() async throws -> [TorrentCoreTorrentSummary] {
         torrentValues
     }

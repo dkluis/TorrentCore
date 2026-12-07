@@ -675,6 +675,14 @@
             "nullable": true,
             "type": "string"
           },
+          "historyRecordCount": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "logEntryCount": {
+            "format": "int32",
+            "type": "integer"
+          },
           "maxActiveDownloads": {
             "format": "int32",
             "type": "integer"
@@ -885,6 +893,10 @@
           "vpnValidationEnabled": {
             "nullable": true,
             "type": "boolean"
+          },
+          "waitingForFileCompletionCount": {
+            "format": "int32",
+            "type": "integer"
           }
         },
         "required": [
@@ -915,6 +927,8 @@
           "engineRuntime",
           "environmentName",
           "errorCount",
+          "historyRecordCount",
+          "logEntryCount",
           "maxActiveDownloads",
           "maxActiveMetadataResolutions",
           "metadataQueueCount",
@@ -939,7 +953,8 @@
           "supportsPersistentStorage",
           "supportsRemove",
           "supportsResume",
-          "torrentCount"
+          "torrentCount",
+          "waitingForFileCompletionCount"
         ],
         "type": "object"
       },

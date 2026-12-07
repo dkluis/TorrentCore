@@ -240,32 +240,6 @@ struct TorrentCoreMacPhaseBanner: View {
     }
 }
 
-struct TorrentCoreMacMetric: View {
-    let title: String
-    let value: String
-    var systemImage: String?
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 5) {
-            if let systemImage {
-                Label(title, systemImage: systemImage)
-                    .torrentCoreFont(.caption)
-                    .foregroundStyle(.secondary)
-            } else {
-                Text(title)
-                    .torrentCoreFont(.caption)
-                    .foregroundStyle(.secondary)
-            }
-            Text(value)
-                .torrentCoreFont(.title3, weight: .semibold)
-                .textSelection(.enabled)
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(12)
-        .background(.quaternary.opacity(0.45), in: RoundedRectangle(cornerRadius: 10))
-    }
-}
-
 struct TorrentCoreMacProcessingPausedOverlay: View {
     let hostStatus: TorrentCoreHostStatus
 
@@ -301,19 +275,6 @@ struct TorrentCoreMacProcessingPausedOverlay: View {
 
     private var isRestarting: Bool {
         hostStatus.vpnConnectionPhase == "Activating"
-    }
-}
-
-struct TorrentCoreMacDetailRow: View {
-    let label: String
-    let value: String
-
-    var body: some View {
-        LabeledContent(label) {
-            Text(value)
-                .multilineTextAlignment(.trailing)
-                .textSelection(.enabled)
-        }
     }
 }
 

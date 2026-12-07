@@ -218,6 +218,16 @@ public sealed class SqliteActivityLogService(string databaseFilePath, int maxEnt
         return results;
     }
 
+    public async Task<int> CountAsync(CancellationToken cancellationToken)
+    {
+        await EnsureInitializedAsync(cancellationToken);
+
+        await using var connection = await SqliteConnectionFactory.OpenAsync(databaseFilePath, cancellationToken);
+        var command = connection.CreateCommand();
+        command.CommandText = "SELECT COUNT(*) FROM activity_logs;";
+        return Convert.ToInt32(await command.ExecuteScalarAsync(cancellationToken), CultureInfo.InvariantCulture);
+    }
+
     public async Task<ActivityLogFilterOptions> GetFilterOptionsAsync(CancellationToken cancellationToken)
     {
         await EnsureInitializedAsync(cancellationToken);

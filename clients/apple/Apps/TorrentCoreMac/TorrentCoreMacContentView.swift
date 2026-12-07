@@ -345,7 +345,11 @@ struct TorrentCoreMacContentView: View {
         case .connection:
             TorrentCoreMacConnectionView(session: session)
         case .dashboard:
-            TorrentCoreMacDashboardView(session: session)
+            TorrentCoreMacDashboardView(
+                session: session,
+                openTorrents: openTorrentsFromDashboard,
+                openLogsForToday: openLogsForToday
+            )
         case .torrents:
             TorrentCoreMacTorrentsView(
                 session: session,
@@ -830,6 +834,24 @@ struct TorrentCoreMacContentView: View {
 
     private func showLogs(_ torrentID: UUID) {
         logFilters = TorrentCoreMacLogFilters(torrentID: torrentID.uuidString)
+        logsPageIndex = 0
+        selectedLogID = nil
+        isLogInspectorPresented = false
+        destination = .logs
+    }
+
+    /// A Dashboard card or bar: Torrents with State set and the other filters cleared (UI-001 slice 11, TUI-009).
+    private func openTorrentsFromDashboard(state: String?) {
+        torrentFilters = TorrentCoreMacTorrentFilters(state: state ?? "")
+        torrentsPageIndex = 0
+        selectedTorrentID = nil
+        isTorrentInspectorPresented = false
+        destination = .torrents
+    }
+
+    /// The Dashboard's Logs card and VPN bars: Logs for today, as Reset Filters gives (UI-001 slice 11, TUI-008).
+    private func openLogsForToday() {
+        logFilters = .defaultFilters()
         logsPageIndex = 0
         selectedLogID = nil
         isLogInspectorPresented = false

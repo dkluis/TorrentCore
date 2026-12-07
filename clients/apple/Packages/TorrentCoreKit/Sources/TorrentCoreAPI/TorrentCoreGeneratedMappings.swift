@@ -44,6 +44,9 @@ extension TorrentCoreHostStatus {
         pausedCount = Int(value.pausedCount)
         completedCount = Int(value.completedCount)
         errorCount = Int(value.errorCount)
+        waitingForFileCompletionCount = Int(value.waitingForFileCompletionCount)
+        historyRecordCount = Int(value.historyRecordCount)
+        logEntryCount = Int(value.logEntryCount)
         currentConnectedPeerCount = Int(value.currentConnectedPeerCount)
         currentDownloadRateBytesPerSecond = value.currentDownloadRateBytesPerSecond
         currentUploadRateBytesPerSecond = value.currentUploadRateBytesPerSecond

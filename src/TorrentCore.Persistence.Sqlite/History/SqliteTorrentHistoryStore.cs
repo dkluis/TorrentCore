@@ -121,6 +121,16 @@ public sealed class SqliteTorrentHistoryStore(string databaseFilePath) : ITorren
         return results;
     }
 
+    public async Task<int> CountAsync(CancellationToken cancellationToken)
+    {
+        await EnsureInitializedAsync(cancellationToken);
+
+        await using var connection = await SqliteConnectionFactory.OpenAsync(databaseFilePath, cancellationToken);
+        var command = connection.CreateCommand();
+        command.CommandText = "SELECT COUNT(*) FROM torrent_history;";
+        return Convert.ToInt32(await command.ExecuteScalarAsync(cancellationToken), CultureInfo.InvariantCulture);
+    }
+
     public async Task<TorrentHistoryFilterOptions> GetFilterOptionsAsync(CancellationToken cancellationToken)
     {
         await EnsureInitializedAsync(cancellationToken);

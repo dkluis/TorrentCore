@@ -311,7 +311,6 @@ func refreshOnlyLoadsTheOpenFeatureContext() async throws {
     #expect(calls.probe == 1)
     #expect(calls.hostStatus == 1)
     #expect(calls.torrents == 1)
-    #expect(calls.dashboardLifecycle == 0)
     #expect(calls.categories == 0)
 
     session.setContext(.dashboard)
@@ -319,7 +318,6 @@ func refreshOnlyLoadsTheOpenFeatureContext() async throws {
     calls = await client.calls
     #expect(calls.probe == 1)
     #expect(calls.hostStatus == 2)
-    #expect(calls.dashboardLifecycle == 1)
     #expect(calls.torrents == 1)
 
     session.setContext(.addMagnet)
@@ -327,7 +325,6 @@ func refreshOnlyLoadsTheOpenFeatureContext() async throws {
     calls = await client.calls
     #expect(calls.categories == 1)
     #expect(calls.torrents == 1)
-    #expect(calls.dashboardLifecycle == 1)
 }
 
 @Test
@@ -1136,7 +1133,6 @@ private actor FakeServiceClient: TorrentCoreServiceClientProtocol {
     struct Calls: Sendable {
         var probe = 0
         var hostStatus = 0
-        var dashboardLifecycle = 0
         var torrents = 0
         var torrentDetail = 0
         var categories = 0
@@ -1239,12 +1235,6 @@ private actor FakeServiceClient: TorrentCoreServiceClientProtocol {
         calls.hostStatus += 1
         try checkConnection()
         return hostStatusValue
-    }
-
-    func dashboardLifecycle() async throws -> TorrentCoreDashboardLifecycle {
-        calls.dashboardLifecycle += 1
-        try checkConnection()
-        return TorrentCorePreviewFixtures.dashboardLifecycle
     }
 
     func torrents() async throws -> [TorrentCoreTorrentSummary] {

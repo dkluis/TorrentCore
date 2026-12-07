@@ -60,6 +60,9 @@ public sealed class TorrentHistoryService(ITorrentHistoryStore torrentHistorySto
                 .ToArray();
         }, cancellationToken);
 
+    public Task<int> CountAsync(CancellationToken cancellationToken) =>
+        ReadAsync("CountAsync", () => torrentHistoryStore.CountAsync(cancellationToken), cancellationToken);
+
     public Task<TorrentHistoryFilterOptionsDto> GetFilterOptionsAsync(CancellationToken cancellationToken, bool includePayloadRejection = false) =>
         ReadAsync<TorrentHistoryFilterOptionsDto>("GetFilterOptionsAsync", async () =>
         {

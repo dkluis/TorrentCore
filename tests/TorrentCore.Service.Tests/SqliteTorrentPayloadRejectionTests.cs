@@ -150,5 +150,7 @@ public sealed class SqliteTorrentPayloadRejectionTests
         public Task<int> DeleteByTorrentIdAsync(Guid torrentId, CancellationToken cancellationToken) => throw new NotSupportedException();
         public Task<int> DeleteOrphanedTorrentLogsAsync(CancellationToken cancellationToken) => throw new NotSupportedException();
         public Task<int> DeleteInactiveBeforeAsync(DateTimeOffset cutoffUtc, CancellationToken cancellationToken) => throw new NotSupportedException();
+
+        public Task<int> CountAsync(CancellationToken cancellationToken) => Task.FromResult(0);
     }
 }

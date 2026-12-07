@@ -164,6 +164,7 @@ public sealed class SqliteTorrentHistoryStoreTests
             var remaining = await store.ListAsync(CancellationToken.None);
 
             Assert.Equal(1, deletedCount);
+            Assert.Equal(3, await store.CountAsync(CancellationToken.None));
             Assert.DoesNotContain(remaining, record => record.TorrentId == oldInactive.TorrentId);
             Assert.Contains(remaining, record => record.TorrentId == oldActive.TorrentId);
             Assert.Contains(remaining, record => record.TorrentId == atCutoff.TorrentId);

@@ -39,7 +39,7 @@ public sealed class TorrentApiTests
 
         Assert.NotNull(hostStatus);
         Assert.Equal(ServiceApiContract.CurrentVersion, hostStatus.ApiVersion);
-        Assert.Equal("1.4.0", hostStatus.ServiceVersion);
+        Assert.Equal("1.5.0", hostStatus.ServiceVersion);
         Assert.Matches("^[0-9a-f]{40}$", hostStatus.ServiceBuild);
         Assert.Equal("TorrentCore.Service", hostStatus.ServiceName);
         Assert.Equal("Fake", hostStatus.EngineRuntime);
@@ -63,6 +63,8 @@ public sealed class TorrentApiTests
         Assert.Equal(0, hostStatus.PausedCount);
         Assert.Equal(0, hostStatus.CompletedCount);
         Assert.Equal(0, hostStatus.ErrorCount);
+        Assert.Equal(0, hostStatus.WaitingForFileCompletionCount);
+        Assert.Equal(0, hostStatus.HistoryRecordCount);
         Assert.Equal(0, hostStatus.CurrentConnectedPeerCount);
         Assert.Equal(0, hostStatus.CurrentDownloadRateBytesPerSecond);
         Assert.Equal(0, hostStatus.CurrentUploadRateBytesPerSecond);
@@ -4739,6 +4741,11 @@ public sealed class TorrentApiTests
         {
             return inner.DeleteInactiveBeforeAsync(cutoffUtc, cancellationToken);
         }
+
+        public Task<int> CountAsync(CancellationToken cancellationToken)
+        {
+            return inner.CountAsync(cancellationToken);
+        }
     }
 
     private sealed class FailingRestartScheduler : ILaunchAgentServiceRestartScheduler
@@ -4761,6 +4768,8 @@ public sealed class TorrentApiTests
         public Task<int> DeleteOrphanedTorrentLogsAsync(CancellationToken cancellationToken) => Task.FromResult(0);
         public Task<int> DeleteInactiveBeforeAsync(DateTimeOffset cutoffUtc, CancellationToken cancellationToken)
             => Task.FromResult(0);
+
+        public Task<int> CountAsync(CancellationToken cancellationToken) => Task.FromResult(0);
     }
 
     private sealed class ThrowingActivityLogService(Exception? getRecentFailure = null, Exception? deleteOrphanedFailure = null)
@@ -4793,6 +4802,8 @@ public sealed class TorrentApiTests
         {
             return Task.FromResult(0);
         }
+
+        public Task<int> CountAsync(CancellationToken cancellationToken) => Task.FromResult(0);
     }
 
     private sealed class TorrentHistoryRow

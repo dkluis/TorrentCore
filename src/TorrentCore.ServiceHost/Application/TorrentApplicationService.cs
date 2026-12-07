@@ -68,6 +68,11 @@ public sealed class TorrentApplicationService(IHostEnvironment hostEnvironment,
         var pausedCount = torrents.Count(torrent => torrent.State == TorrentState.Paused);
         var completedCount = torrents.Count(torrent => torrent.State == TorrentState.Completed);
         var errorCount = torrents.Count(torrent => torrent.State == TorrentState.Error);
+        var waitingForFileCompletionCount =
+                torrents.Count(torrent => torrent.State == TorrentState.WaitingForFileCompletion);
+        // Table row counts for the Dashboard (UI-001 slice 11).
+        var historyRecordCount = await torrentHistoryService.CountAsync(cancellationToken);
+        var logEntryCount = await activityLogService.CountAsync(cancellationToken);
         var availableMetadataSlots = TorrentDownloadAdmissionPolicy.CalculateAvailableMetadataResolutionSlots(
             runtimeSettings.MaxActiveMetadataResolutions,
             runtimeSettings.MaxActiveDownloads,
@@ -114,6 +119,9 @@ public sealed class TorrentApplicationService(IHostEnvironment hostEnvironment,
             PausedCount = pausedCount,
             CompletedCount = completedCount,
             ErrorCount = errorCount,
+            WaitingForFileCompletionCount = waitingForFileCompletionCount,
+            HistoryRecordCount = historyRecordCount,
+            LogEntryCount = logEntryCount,
             CurrentConnectedPeerCount = currentConnectedPeerCount,
             CurrentDownloadRateBytesPerSecond = currentDownloadRateBytesPerSecond,
             CurrentUploadRateBytesPerSecond = currentUploadRateBytesPerSecond,

@@ -187,5 +187,7 @@ public sealed class TorrentManagerStopCoordinatorTests
 
         public Task<int> DeleteInactiveBeforeAsync(DateTimeOffset cutoffUtc,
             CancellationToken cancellationToken) => Task.FromResult(0);
+
+        public Task<int> CountAsync(CancellationToken cancellationToken) => Task.FromResult(0);
     }
 }

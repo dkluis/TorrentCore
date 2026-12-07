@@ -143,7 +143,6 @@ public final class TorrentCoreFeatureSession {
     public private(set) var connectionState: TorrentCoreConnectionState = .noProfile
     public private(set) var health: TorrentCoreServiceHealth?
     public private(set) var hostStatus = TorrentCoreFeatureSnapshot<TorrentCoreHostStatus>()
-    public private(set) var dashboardLifecycle = TorrentCoreFeatureSnapshot<TorrentCoreDashboardLifecycle>()
     public private(set) var torrents = TorrentCoreFeatureSnapshot<[TorrentCoreTorrentSummary]>()
     public private(set) var torrentDetail = TorrentCoreFeatureSnapshot<TorrentCoreTorrentDetail>()
     public private(set) var categories = TorrentCoreFeatureSnapshot<[TorrentCoreCategory]>()
@@ -927,7 +926,6 @@ public final class TorrentCoreFeatureSession {
 
     private func resetFeatureSnapshots() {
         hostStatus.reset()
-        dashboardLifecycle.reset()
         torrents.reset()
         torrentDetail.reset()
         categories.reset()
@@ -1040,16 +1038,9 @@ public final class TorrentCoreFeatureSession {
         case .connection:
             return
         case .dashboard:
-            let status: TorrentCoreHostStatus
-            let lifecycle: TorrentCoreDashboardLifecycle
-            if let newlyLoadedHost {
-                status = newlyLoadedHost
-                lifecycle = try await serviceClient.dashboardLifecycle()
-            } else {
-                async let statusRequest = serviceClient.hostStatus()
-                async let lifecycleRequest = serviceClient.dashboardLifecycle()
-                (status, lifecycle) = try await (statusRequest, lifecycleRequest)
-            }
+            // The Dashboard shows the host status only; its lifecycle event feed was removed (UI-001 slice 11,
+            // TUI-008).
+            let status = try await loadHostStatus(serviceClient, newlyLoadedHost: newlyLoadedHost)
             guard isCurrent(
                 profile: profile,
                 context: context,
@@ -1057,9 +1048,7 @@ public final class TorrentCoreFeatureSession {
             ) else {
                 return
             }
-            let completedAt = now()
-            acceptHostStatus(status, for: context, at: completedAt)
-            dashboardLifecycle.succeed(lifecycle, at: completedAt)
+            acceptHostStatus(status, for: context, at: now())
         case .torrents:
             async let statusRequest = loadHostStatus(serviceClient, newlyLoadedHost: newlyLoadedHost)
             async let summariesRequest = serviceClient.torrents()
@@ -1331,7 +1320,6 @@ public final class TorrentCoreFeatureSession {
         switch context {
         case .dashboard:
             hostStatus.beginLoading()
-            dashboardLifecycle.beginLoading()
         case .torrents:
             torrents.beginLoading()
         case .torrentDetail:
@@ -1363,7 +1351,6 @@ public final class TorrentCoreFeatureSession {
         switch context {
         case .dashboard:
             hostStatus.fail(message: message)
-            dashboardLifecycle.fail(message: message)
         case .torrents:
             torrents.fail(message: message)
         case .torrentDetail:

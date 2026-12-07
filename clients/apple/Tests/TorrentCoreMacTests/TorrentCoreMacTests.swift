@@ -637,3 +637,26 @@ func messagesShareOneLowerLeftBoxAndSettingsIsAMainWindowView() throws {
         .sorted()
     #expect(ownToasts.isEmpty, "Views use the window message box: \(ownToasts)")
 }
+
+@Test
+func dashboardHasNoEventFeedAndUsesBaselineCardHeaders() throws {
+    // UI-001 slice 11 (TUI-008, TUI-009): the lifecycle feed left the Dashboard, and card headers are one line, orange,
+    // uppercase, one text size up.
+    let file = URL(fileURLWithPath: #filePath)
+        .deletingLastPathComponent()
+        .deletingLastPathComponent()
+        .deletingLastPathComponent()
+        .appendingPathComponent("Apps/TorrentCoreMac/TorrentCoreMacDashboardView.swift")
+    let text = try String(contentsOf: file, encoding: .utf8)
+    #expect(!text.contains("dashboardLifecycle"), "The Dashboard has no lifecycle event feed")
+    #expect(!text.contains("recentEvents"), "The Dashboard has no lifecycle event feed")
+    let card = try #require(text.range(of: "private struct TorrentCoreMacStatCard: View {"))
+    let cardEnd = try #require(text.range(of: "\n}\n", range: card.upperBound..<text.endIndex))
+    let cardText = text[card.lowerBound..<cardEnd.lowerBound]
+    for piece in [
+        "title.uppercased()", ".torrentCoreFont(.caption, weight: .bold)", "TorrentCoreMacTheme.accent",
+        ".lineLimit(1)", ".help(title)",
+    ] {
+        #expect(cardText.contains(piece), "Stat card header: \(piece)")
+    }
+}

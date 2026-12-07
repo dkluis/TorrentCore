@@ -94,6 +94,10 @@ Service assembly version; optional `serviceBuild` is the full Git commit embedde
 informational version. Operator clients shorten the commit for display but retain the full value in the HTTP contract.
 Keeping the build field optional lets updated clients continue to inspect older private Service installations.
 
+Host status also carries one count per torrent state, `waitingForFileCompletionCount` included, from the engine's
+current torrents, and the row counts of the History and Logs tables (`historyRecordCount`, `logEntryCount`), counted in
+the database on each request; the Native Dashboard shows them (UI-001 slice 11).
+
 History and log filter choices come from dedicated database-backed filter-options endpoints. They return distinct
 values independently of the current grid query and row limit. Operator clients load these choices when a grid opens;
 normal grid filtering and periodic row refreshes do not reload them.

@@ -32,6 +32,9 @@ public sealed class EngineHostStatusDto
     public required int              PausedCount                             { get; init; }
     public required int              CompletedCount                          { get; init; }
     public required int              ErrorCount                              { get; init; }
+    public required int              WaitingForFileCompletionCount           { get; init; }
+    public required int              HistoryRecordCount                      { get; init; }
+    public required int              LogEntryCount                           { get; init; }
     public required int              CurrentConnectedPeerCount               { get; init; }
     public required long             CurrentDownloadRateBytesPerSecond       { get; init; }
     public required long             CurrentUploadRateBytesPerSecond         { get; init; }

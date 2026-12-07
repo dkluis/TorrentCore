@@ -1,32 +1,40 @@
+import AppKit
 import SwiftUI
 import TorrentCoreAPI
 import TorrentCoreFeatures
 
+/// The Dashboard as the Native UI Baseline's (UI-001 slice 11, TUI-007–TUI-011, TUI-034, B-24): attention bars across
+/// the top, then stat cards that open their views already filtered, then panels lined up and as wide as the bars.
 struct TorrentCoreMacDashboardView: View {
     let session: TorrentCoreFeatureSession
+    /// Opens Torrents filtered to one Service torrent state, or with every filter cleared.
+    var openTorrents: (_ state: String?) -> Void = { _ in }
+    /// Opens Logs for today.
+    var openLogsForToday: () -> Void = {}
 
-    private let metricColumns = [
-        GridItem(.adaptive(minimum: 170, maximum: 260), spacing: 12),
-    ]
+    private let cardColumns = [GridItem(.adaptive(minimum: 175), spacing: 12, alignment: .top)]
+    private let panelColumns = [GridItem(.adaptive(minimum: 340), spacing: 12, alignment: .top)]
 
     var body: some View {
         Group {
             if let status = session.hostStatus.value {
                 ScrollView {
-                    VStack(alignment: .leading, spacing: 18) {
+                    VStack(alignment: .leading, spacing: 20) {
                         TorrentCoreMacPhaseBanner(
                             phase: session.hostStatus.phase,
                             lastSuccessfulAt: session.hostStatus.lastSuccessfulAt
                         )
-
-                        serviceHeader(status: status)
-                        vpnConnection(status: status)
-                        transferMetrics(status: status)
-                        torrentMetrics(status: status)
-                        queueAndRecovery(status: status)
-                        lifecycleSection
+                        attentionBars(status: status)
+                        LazyVGrid(columns: cardColumns, alignment: .leading, spacing: 12) {
+                            statCards(status: status)
+                        }
+                        LazyVGrid(columns: panelColumns, alignment: .leading, spacing: 12) {
+                            servicePanel(status: status)
+                            vpnConnection(status: status)
+                            capacityPanel(status: status)
+                        }
                     }
-                    .padding(20)
+                    .padding(16)
                     .frame(maxWidth: .infinity, alignment: .leading)
                 }
                 .accessibilityIdentifier("dashboard.content")
@@ -40,52 +48,146 @@ struct TorrentCoreMacDashboardView: View {
         )
     }
 
-    private func serviceHeader(status: TorrentCoreHostStatus) -> some View {
-        GroupBox("Service") {
-            Grid(alignment: .leading, horizontalSpacing: 24, verticalSpacing: 10) {
-                GridRow {
-                    TorrentCoreMacDetailRow(
-                        label: "Service",
-                        value: status.serviceName ?? "TorrentCore.Service"
+    // MARK: - Attention bars
+
+    /// Shown only when something needs the operator; the sentences are the Service's own (A-03).
+    @ViewBuilder
+    private func attentionBars(status: TorrentCoreHostStatus) -> some View {
+        let processingPaused = status.torrentProcessingAvailable == false
+        let recoveryMessage = status.expressVPNRecoveryMessage.flatMap { $0.isEmpty ? nil : $0 }
+        if processingPaused || recoveryMessage != nil || status.errorCount > 0 {
+            VStack(spacing: 12) {
+                if processingPaused, let message = status.torrentProcessingMessage {
+                    TorrentCoreMacAttentionBar(
+                        message: message,
+                        systemImage: "pause.circle",
+                        color: TorrentCoreMacTheme.warning,
+                        help: "Open Logs for today",
+                        action: openLogsForToday
                     )
-                    TorrentCoreMacDetailRow(
-                        label: "Version",
-                        value: status.serviceVersion ?? TorrentCoreDisplayFormatter.missing
-                    )
+                    .accessibilityIdentifier("dashboard.bar.processingPaused")
                 }
-                GridRow {
-                    TorrentCoreMacDetailRow(
-                        label: "Engine",
-                        value: status.engineRuntime ?? TorrentCoreDisplayFormatter.missing
+                if let recoveryMessage {
+                    TorrentCoreMacAttentionBar(
+                        message: recoveryMessage,
+                        systemImage: "exclamationmark.triangle",
+                        color: TorrentCoreMacTheme.warning,
+                        help: "Open Logs for today",
+                        action: openLogsForToday
                     )
-                    TorrentCoreMacDetailRow(
-                        label: "Environment",
-                        value: status.environmentName ?? TorrentCoreDisplayFormatter.missing
-                    )
+                    .accessibilityIdentifier("dashboard.bar.vpnRecovery")
                 }
-                GridRow {
-                    TorrentCoreMacDetailRow(
-                        label: "Build",
-                        value: shortBuild(status.serviceBuild)
+                if status.errorCount > 0 {
+                    TorrentCoreMacAttentionBar(
+                        message: status.errorCount == 1
+                            ? "1 torrent in Error"
+                            : "\(status.errorCount.formatted()) torrents in Error",
+                        systemImage: "xmark.octagon",
+                        color: TorrentCoreMacTheme.error,
+                        help: "Open Torrents in Error",
+                        action: { openTorrents("Error") }
                     )
-                    TorrentCoreMacDetailRow(
-                        label: "Instance",
-                        value: status.serviceInstanceID?.uuidString ?? TorrentCoreDisplayFormatter.missing
-                    )
-                }
-                GridRow {
-                    TorrentCoreMacDetailRow(
-                        label: "Status",
-                        value: TorrentCoreDisplayFormatter.splitIdentifier(status.status.rawValue)
-                    )
-                    TorrentCoreMacDetailRow(
-                        label: "Checked",
-                        value: TorrentCoreDisplayFormatter.timestamp(status.checkedAt)
-                    )
+                    .accessibilityIdentifier("dashboard.bar.errors")
                 }
             }
-            .padding(.top, 4)
         }
+    }
+
+    // MARK: - Stat cards
+
+    /// Each count is the Service's own count of one torrent state, so a card opens exactly its rows.
+    @ViewBuilder
+    private func statCards(status: TorrentCoreHostStatus) -> some View {
+        TorrentCoreMacStatCard(
+            title: "Download",
+            value: TorrentCoreDisplayFormatter.rate(status.currentDownloadRateBytesPerSecond),
+            detail: "Open Torrents",
+            systemImage: "arrow.down",
+            action: { openTorrents("Downloading") }
+        )
+        TorrentCoreMacStatCard(
+            title: "Upload",
+            value: TorrentCoreDisplayFormatter.rate(status.currentUploadRateBytesPerSecond),
+            detail: "Open Torrents",
+            systemImage: "arrow.up",
+            action: { openTorrents("Seeding") }
+        )
+        TorrentCoreMacStatCard(
+            title: "Connected Peers",
+            value: status.currentConnectedPeerCount.formatted(),
+            detail: "Open Torrents",
+            systemImage: "person.2",
+            action: { openTorrents(nil) }
+        )
+        TorrentCoreMacStatCard(
+            title: "Total Torrents",
+            value: status.torrentCount.formatted(),
+            detail: "Open Torrents",
+            systemImage: "arrow.down.circle",
+            action: { openTorrents(nil) }
+        )
+        stateCard("Resolving Metadata", status.resolvingMetadataCount, state: "ResolvingMetadata")
+        stateCard("Queued", status.metadataQueueCount + status.downloadQueueCount, state: "Queued")
+        stateCard("Downloading", status.downloadingCount, state: "Downloading")
+        stateCard(
+            "Waiting For File Completion",
+            status.waitingForFileCompletionCount,
+            state: "WaitingForFileCompletion"
+        )
+        stateCard("Seeding", status.seedingCount, state: "Seeding")
+        stateCard("Paused", status.pausedCount, state: "Paused")
+        stateCard("Completed", status.completedCount, state: "Completed")
+        stateCard("Errors", status.errorCount, state: "Error")
+        TorrentCoreMacStatCard(
+            title: "Logs",
+            value: "Today",
+            detail: "Open Logs for today",
+            systemImage: "doc.text",
+            action: openLogsForToday
+        )
+        TorrentCoreMacTableRowsCard(rows: [
+            ("Torrents", status.torrentCount),
+            ("History", status.historyRecordCount),
+            ("Logs", status.logEntryCount),
+        ])
+    }
+
+    private func stateCard(_ title: String, _ count: Int, state: String) -> some View {
+        TorrentCoreMacStatCard(
+            title: title,
+            value: count.formatted(),
+            detail: "Open Torrents",
+            action: { openTorrents(state) }
+        )
+    }
+
+    // MARK: - Panels
+
+    private func servicePanel(status: TorrentCoreHostStatus) -> some View {
+        TorrentCoreMacDashboardPanel(title: "Service") {
+            TorrentCoreMacDashboardRows(rows: [
+                ("Service", status.serviceName ?? "TorrentCore.Service"),
+                ("Version", status.serviceVersion ?? TorrentCoreDisplayFormatter.missing),
+                ("Build", shortBuild(status.serviceBuild)),
+                ("Native UI Version", Self.nativeVersion),
+                ("Native UI Build", Self.nativeBuild),
+                ("Engine", status.engineRuntime ?? TorrentCoreDisplayFormatter.missing),
+                ("Environment", status.environmentName ?? TorrentCoreDisplayFormatter.missing),
+                ("Instance", status.serviceInstanceID?.uuidString ?? TorrentCoreDisplayFormatter.missing),
+                ("Status", TorrentCoreDisplayFormatter.splitIdentifier(status.status.rawValue)),
+                ("Checked", TorrentCoreDisplayFormatter.timestamp(status.checkedAt)),
+            ])
+        }
+        .accessibilityIdentifier("dashboard.panel.service")
+    }
+
+    /// This app's own version and build (operator, 2026-12-07).
+    private static var nativeVersion: String {
+        Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? TorrentCoreDisplayFormatter.missing
+    }
+
+    private static var nativeBuild: String {
+        Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? TorrentCoreDisplayFormatter.missing
     }
 
     private func shortBuild(_ build: String?) -> String {
@@ -96,126 +198,68 @@ struct TorrentCoreMacDashboardView: View {
     }
 
     private func vpnConnection(status: TorrentCoreHostStatus) -> some View {
-        GroupBox("VPN Connection") {
-            VStack(alignment: .leading, spacing: 12) {
-                Grid(alignment: .leading, horizontalSpacing: 24, verticalSpacing: 10) {
-                    GridRow {
-                        TorrentCoreMacDetailRow(
-                            label: "Validation",
-                            value: validationDescription(status.vpnValidationEnabled)
-                        )
-                        TorrentCoreMacDetailRow(
-                            label: "Connection",
-                            value: displayIdentifier(status.vpnConnectionPhase)
-                        )
-                    }
-                    GridRow {
-                        TorrentCoreMacDetailRow(
-                            label: "Torrent Processing",
-                            value: processingDescription(status.torrentProcessingAvailable)
-                        )
-                        TorrentCoreMacDetailRow(
-                            label: "Reason",
-                            value: displayIdentifier(status.vpnConnectionReason)
-                        )
-                    }
-                    GridRow {
-                        TorrentCoreMacDetailRow(
-                            label: "Current Public IPv4",
-                            value: status.vpnObservedPublicIPv4 ?? TorrentCoreDisplayFormatter.missing
-                        )
-                        TorrentCoreMacDetailRow(
-                            label: "Last Check",
-                            value: TorrentCoreDisplayFormatter.timestamp(status.vpnLastCheckAt)
-                        )
-                    }
-                    GridRow {
-                        TorrentCoreMacDetailRow(
-                            label: "Last Successful Check",
-                            value: TorrentCoreDisplayFormatter.timestamp(status.vpnLastSuccessAt)
-                        )
-                        TorrentCoreMacDetailRow(
-                            label: "Next Automatic Retry",
-                            value: TorrentCoreDisplayFormatter.timestamp(
-                                status.vpnNextAutomaticRetryAt
-                            )
-                        )
-                    }
-                    GridRow {
-                        TorrentCoreMacDetailRow(
-                            label: "Ready Check Interval",
-                            value: intervalDescription(status.vpnReadyCheckIntervalSeconds)
-                        )
-                        TorrentCoreMacDetailRow(
-                            label: "Paused Check Interval",
-                            value: intervalDescription(status.vpnDegradedCheckIntervalSeconds)
-                        )
-                    }
-                    GridRow {
-                        TorrentCoreMacDetailRow(
-                            label: "VPN Recovery Mode",
-                            value: displayIdentifier(status.expressVPNRecoveryMode)
-                        )
-                        TorrentCoreMacDetailRow(
-                            label: "Recovery Phase",
-                            value: displayIdentifier(status.expressVPNRecoveryPhase)
-                        )
-                    }
-                    GridRow {
-                        TorrentCoreMacDetailRow(
-                            label: "\(status.vpnRecoveryProvider ?? "ExpressVPN") Controller",
-                            value: displayIdentifier(status.expressVPNConnectionState)
-                        )
-                        TorrentCoreMacDetailRow(
-                            label: "Reconnect Attempts",
-                            value: attemptDescription(
-                                used: status.expressVPNReconnectAttemptsUsed,
-                                maximum: status.expressVPNReconnectAttemptsMaximum
-                            )
-                        )
-                    }
-                    GridRow {
-                        TorrentCoreMacDetailRow(
-                            label: "Launch Attempts",
-                            value: status.vpnRecoveryProvider == "PIA" ? "Not used" : attemptDescription(
-                                used: status.expressVPNLaunchAttemptsUsed,
-                                maximum: status.expressVPNLaunchAttemptsMaximum
-                            )
-                        )
-                        TorrentCoreMacDetailRow(
-                            label: "Next Provider Action",
-                            value: TorrentCoreDisplayFormatter.timestamp(status.expressVPNNextActionAt)
-                        )
-                    }
-                    GridRow {
-                        TorrentCoreMacDetailRow(
-                            label: "Last Provider Action",
-                            value: TorrentCoreDisplayFormatter.timestamp(status.expressVPNLastActionAt)
-                        )
-                        TorrentCoreMacDetailRow(
-                            label: "Last Provider Outcome",
-                            value: displayIdentifier(status.expressVPNLastActionOutcome)
-                        )
-                    }
-                }
-                // The Service always sends this sentence (UI-001 A-03); Native keeps no wording of its own.
-                if let processingMessage = status.torrentProcessingMessage {
-                    Text(processingMessage)
-                        .foregroundStyle(
-                            status.torrentProcessingAvailable == false
-                                ? TorrentCoreMacTheme.warning
-                                : Color.secondary
-                        )
-                }
-                if let recoveryMessage = status.expressVPNRecoveryMessage,
-                   !recoveryMessage.isEmpty
-                {
-                    Text(recoveryMessage)
-                        .foregroundStyle(TorrentCoreMacTheme.warning)
-                }
+        TorrentCoreMacDashboardPanel(title: "VPN Connection") {
+            TorrentCoreMacDashboardRows(rows: [
+                ("Validation", validationDescription(status.vpnValidationEnabled)),
+                ("Connection", displayIdentifier(status.vpnConnectionPhase)),
+                ("Torrent Processing", processingDescription(status.torrentProcessingAvailable)),
+                ("Reason", displayIdentifier(status.vpnConnectionReason)),
+                ("Current Public IPv4", status.vpnObservedPublicIPv4 ?? TorrentCoreDisplayFormatter.missing),
+                ("Last Check", TorrentCoreDisplayFormatter.timestamp(status.vpnLastCheckAt)),
+                ("Last Successful Check", TorrentCoreDisplayFormatter.timestamp(status.vpnLastSuccessAt)),
+                ("Next Automatic Retry", TorrentCoreDisplayFormatter.timestamp(status.vpnNextAutomaticRetryAt)),
+                ("Ready Check Interval", intervalDescription(status.vpnReadyCheckIntervalSeconds)),
+                ("Paused Check Interval", intervalDescription(status.vpnDegradedCheckIntervalSeconds)),
+                ("VPN Recovery Mode", displayIdentifier(status.expressVPNRecoveryMode)),
+                ("Recovery Phase", displayIdentifier(status.expressVPNRecoveryPhase)),
+                (
+                    "\(status.vpnRecoveryProvider ?? "ExpressVPN") Controller",
+                    displayIdentifier(status.expressVPNConnectionState)
+                ),
+                (
+                    "Reconnect Attempts",
+                    attemptDescription(
+                        used: status.expressVPNReconnectAttemptsUsed,
+                        maximum: status.expressVPNReconnectAttemptsMaximum
+                    )
+                ),
+                (
+                    "Launch Attempts",
+                    status.vpnRecoveryProvider == "PIA" ? "Not used" : attemptDescription(
+                        used: status.expressVPNLaunchAttemptsUsed,
+                        maximum: status.expressVPNLaunchAttemptsMaximum
+                    )
+                ),
+                ("Next Provider Action", TorrentCoreDisplayFormatter.timestamp(status.expressVPNNextActionAt)),
+                ("Last Provider Action", TorrentCoreDisplayFormatter.timestamp(status.expressVPNLastActionAt)),
+                ("Last Provider Outcome", displayIdentifier(status.expressVPNLastActionOutcome)),
+            ])
+            // The Service always sends this sentence (UI-001 A-03); while processing is paused it is an attention
+            // bar instead.
+            if status.torrentProcessingAvailable != false, let processingMessage = status.torrentProcessingMessage {
+                Text(processingMessage)
+                    .torrentCoreFont(.subheadline)
+                    .foregroundStyle(.secondary)
             }
-            .padding(.top, 4)
         }
+        .accessibilityIdentifier("dashboard.panel.vpn")
+    }
+
+    private func capacityPanel(status: TorrentCoreHostStatus) -> some View {
+        TorrentCoreMacDashboardPanel(title: "Capacity & Startup Recovery") {
+            TorrentCoreMacDashboardRows(rows: [
+                ("Download Slots", "\(status.availableDownloadSlots) of \(status.maxActiveDownloads) available"),
+                (
+                    "Metadata Slots",
+                    "\(status.availableMetadataResolutionSlots) of \(status.maxActiveMetadataResolutions) available"
+                ),
+                ("Recovery", status.startupRecoveryCompleted ? "Completed" : "In progress"),
+                ("Recovered", status.startupRecoveredTorrentCount.formatted()),
+                ("Normalized", status.startupNormalizedTorrentCount.formatted()),
+                ("Completed At", TorrentCoreDisplayFormatter.timestamp(status.startupRecoveryCompletedAt)),
+            ])
+        }
+        .accessibilityIdentifier("dashboard.panel.capacity")
     }
 
     private func displayIdentifier(_ value: String?) -> String {
@@ -251,165 +295,6 @@ struct TorrentCoreMacDashboardView: View {
             return TorrentCoreDisplayFormatter.missing
         }
         return available ? "Active" : "Paused"
-    }
-
-    private func transferMetrics(status: TorrentCoreHostStatus) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text("Current Transfer")
-                .torrentCoreFont(.headline)
-            LazyVGrid(columns: metricColumns, alignment: .leading, spacing: 12) {
-                TorrentCoreMacMetric(
-                    title: "Download",
-                    value: TorrentCoreDisplayFormatter.rate(
-                        status.currentDownloadRateBytesPerSecond
-                    ),
-                    systemImage: "arrow.down"
-                )
-                TorrentCoreMacMetric(
-                    title: "Upload",
-                    value: TorrentCoreDisplayFormatter.rate(
-                        status.currentUploadRateBytesPerSecond
-                    ),
-                    systemImage: "arrow.up"
-                )
-                TorrentCoreMacMetric(
-                    title: "Connected Peers",
-                    value: status.currentConnectedPeerCount.formatted(),
-                    systemImage: "person.2"
-                )
-                TorrentCoreMacMetric(
-                    title: "Total Torrents",
-                    value: status.torrentCount.formatted(),
-                    systemImage: "arrow.down.circle"
-                )
-            }
-        }
-    }
-
-    private func torrentMetrics(status: TorrentCoreHostStatus) -> some View {
-        GroupBox("Torrent States") {
-            LazyVGrid(columns: metricColumns, alignment: .leading, spacing: 12) {
-                TorrentCoreMacMetric(
-                    title: "Resolving Metadata",
-                    value: status.resolvingMetadataCount.formatted()
-                )
-                TorrentCoreMacMetric(
-                    title: "Queued",
-                    value: (status.metadataQueueCount + status.downloadQueueCount).formatted()
-                )
-                TorrentCoreMacMetric(
-                    title: "Downloading",
-                    value: status.downloadingCount.formatted()
-                )
-                TorrentCoreMacMetric(
-                    title: "Seeding",
-                    value: status.seedingCount.formatted()
-                )
-                TorrentCoreMacMetric(
-                    title: "Paused",
-                    value: status.pausedCount.formatted()
-                )
-                TorrentCoreMacMetric(
-                    title: "Completed",
-                    value: status.completedCount.formatted()
-                )
-                TorrentCoreMacMetric(
-                    title: "Errors",
-                    value: status.errorCount.formatted()
-                )
-            }
-            .padding(.top, 4)
-        }
-    }
-
-    private func queueAndRecovery(status: TorrentCoreHostStatus) -> some View {
-        GroupBox("Capacity & Startup Recovery") {
-            Grid(alignment: .leading, horizontalSpacing: 24, verticalSpacing: 10) {
-                GridRow {
-                    TorrentCoreMacDetailRow(
-                        label: "Download Slots",
-                        value: "\(status.availableDownloadSlots) of \(status.maxActiveDownloads) available"
-                    )
-                    TorrentCoreMacDetailRow(
-                        label: "Metadata Slots",
-                        value: "\(status.availableMetadataResolutionSlots) of \(status.maxActiveMetadataResolutions) available"
-                    )
-                }
-                GridRow {
-                    TorrentCoreMacDetailRow(
-                        label: "Recovery",
-                        value: status.startupRecoveryCompleted ? "Completed" : "In progress"
-                    )
-                    TorrentCoreMacDetailRow(
-                        label: "Recovered",
-                        value: status.startupRecoveredTorrentCount.formatted()
-                    )
-                }
-                GridRow {
-                    TorrentCoreMacDetailRow(
-                        label: "Normalized",
-                        value: status.startupNormalizedTorrentCount.formatted()
-                    )
-                    TorrentCoreMacDetailRow(
-                        label: "Completed At",
-                        value: TorrentCoreDisplayFormatter.timestamp(
-                            status.startupRecoveryCompletedAt
-                        )
-                    )
-                }
-            }
-            .padding(.top, 4)
-        }
-    }
-
-    @ViewBuilder
-    private var lifecycleSection: some View {
-        if let lifecycle = session.dashboardLifecycle.value {
-            GroupBox("Recent Lifecycle Events") {
-                if lifecycle.recentEvents.isEmpty {
-                    Text("No recent lifecycle events for this service instance.")
-                        .foregroundStyle(.secondary)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(.vertical, 8)
-                } else {
-                    VStack(spacing: 0) {
-                        ForEach(
-                            Array(lifecycle.recentEvents.prefix(12).enumerated()),
-                            id: \.offset
-                        ) { index, event in
-                            VStack(alignment: .leading, spacing: 4) {
-                                HStack {
-                                    Text(event.eventType.map(
-                                        TorrentCoreDisplayFormatter.splitIdentifier
-                                    ) ?? "Event")
-                                        .fontWeight(.semibold)
-                                    Spacer()
-                                    Text(TorrentCoreDisplayFormatter.timestamp(event.occurredAt))
-                                        .torrentCoreFont(.caption)
-                                        .foregroundStyle(.secondary)
-                                }
-                                if let message = event.message, !message.isEmpty {
-                                    Text(message)
-                                }
-                                if let category = event.category, !category.isEmpty {
-                                    Text(category)
-                                        .torrentCoreFont(.caption)
-                                        .foregroundStyle(.secondary)
-                                }
-                            }
-                            .padding(.vertical, 9)
-                            if index < min(lifecycle.recentEvents.count, 12) - 1 {
-                                Divider()
-                            }
-                        }
-                    }
-                }
-            }
-            TorrentCoreMacPhaseBanner(
-                phase: session.dashboardLifecycle.phase,
-                lastSuccessfulAt: session.dashboardLifecycle.lastSuccessfulAt
-            )
-        }
     }
 
     private var emptyState: some View {
@@ -471,6 +356,156 @@ struct TorrentCoreMacDashboardView: View {
             "Refresh to connect to the selected TorrentCore installation."
         case .connected:
             "TorrentCore did not return dashboard information."
+        }
+    }
+}
+
+// MARK: - Dashboard pieces (UI-001 slice 11, as TVMaze's Dashboard)
+
+/// A full-width bar for something that needs the operator; it opens the related view.
+private struct TorrentCoreMacAttentionBar: View {
+    let message: String
+    let systemImage: String
+    let color: Color
+    let help: String
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 14) {
+                Image(systemName: systemImage)
+                    .torrentCoreFont(.title2)
+                    .foregroundStyle(color)
+                Text(message)
+                    .multilineTextAlignment(.leading)
+                Spacer()
+                Image(systemName: "chevron.right")
+                    .foregroundStyle(.tertiary)
+            }
+            .padding(16)
+            .frame(maxWidth: .infinity)
+            .background(.quaternary.opacity(0.35), in: RoundedRectangle(cornerRadius: 12))
+            .contentShape(RoundedRectangle(cornerRadius: 12))
+        }
+        .buttonStyle(.plain)
+        .help(help)
+    }
+}
+
+/// A stat card: a one-line orange header one text size up, the value, and where the card leads.
+private struct TorrentCoreMacStatCard: View {
+    let title: String
+    let value: String
+    let detail: String
+    var systemImage: String?
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            VStack(alignment: .leading, spacing: 5) {
+                HStack {
+                    Text(title.uppercased())
+                        .torrentCoreFont(.caption, weight: .bold)
+                        .foregroundStyle(TorrentCoreMacTheme.accent)
+                        .lineLimit(1)
+                        .help(title)
+                    Spacer(minLength: 4)
+                    if let systemImage {
+                        Image(systemName: systemImage)
+                            .foregroundStyle(TorrentCoreMacTheme.accent)
+                    }
+                }
+                Text(value)
+                    .torrentCoreFont(.title2, weight: .bold)
+                    .monospacedDigit()
+                    .lineLimit(1)
+                Text(detail)
+                    .torrentCoreFont(.footnote)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+            }
+            .padding(12)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(.quaternary.opacity(0.35), in: RoundedRectangle(cornerRadius: 10))
+            .contentShape(RoundedRectangle(cornerRadius: 10))
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier("dashboard.card.\(title)")
+    }
+}
+
+/// The row counts of the Torrents, History, and Logs tables; it covers three views, so it opens none (operator,
+/// 2026-12-07).
+private struct TorrentCoreMacTableRowsCard: View {
+    let rows: [(label: String, count: Int)]
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 5) {
+            Text("TABLE ROWS")
+                .torrentCoreFont(.caption, weight: .bold)
+                .foregroundStyle(TorrentCoreMacTheme.accent)
+                .lineLimit(1)
+            ForEach(rows, id: \.label) { row in
+                HStack {
+                    Text(row.label)
+                        .foregroundStyle(.secondary)
+                    Spacer()
+                    Text(row.count.formatted())
+                        .fontWeight(.semibold)
+                        .monospacedDigit()
+                }
+                .torrentCoreFont(.footnote)
+            }
+        }
+        .padding(12)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(.quaternary.opacity(0.35), in: RoundedRectangle(cornerRadius: 10))
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier("dashboard.card.tableRows")
+    }
+}
+
+/// A titled panel, as wide as its grid column and lined up at the top of its row.
+private struct TorrentCoreMacDashboardPanel<Content: View>: View {
+    let title: String
+    @ViewBuilder let content: () -> Content
+
+    var body: some View {
+        GroupBox {
+            VStack(alignment: .leading, spacing: 8, content: content)
+                .padding(4)
+                .frame(maxWidth: .infinity, alignment: .leading)
+        } label: {
+            Text(title)
+                .torrentCoreFont(.headline)
+        }
+        .frame(maxWidth: .infinity, alignment: .topLeading)
+    }
+}
+
+/// Label on the left, value on the right, a thin line between rows (TVMaze's panel rows).
+private struct TorrentCoreMacDashboardRows: View {
+    let rows: [(label: String, value: String)]
+
+    var body: some View {
+        VStack(spacing: 0) {
+            ForEach(Array(rows.enumerated()), id: \.offset) { index, row in
+                HStack(alignment: .firstTextBaseline, spacing: 10) {
+                    Text(row.label)
+                        .fontWeight(.semibold)
+                        .foregroundStyle(TorrentCoreMacTheme.accent)
+                    Spacer(minLength: 8)
+                    Text(row.value)
+                        .fontWeight(.semibold)
+                        .multilineTextAlignment(.trailing)
+                        .textSelection(.enabled)
+                }
+                .torrentCoreFont(.subheadline)
+                .padding(.vertical, 6)
+                if index < rows.count - 1 {
+                    Divider()
+                }
+            }
         }
     }
 }

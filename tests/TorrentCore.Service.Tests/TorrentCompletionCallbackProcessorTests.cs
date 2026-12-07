@@ -234,6 +234,8 @@ public sealed class TorrentCompletionCallbackProcessorTests
 
         public Task<int> DeleteInactiveBeforeAsync(DateTimeOffset cutoffUtc,
             CancellationToken cancellationToken) => Task.FromResult(0);
+
+        public Task<int> CountAsync(CancellationToken cancellationToken) => Task.FromResult(0);
     }
 
     private sealed class ThrowingActivityLogService(Exception writeFailure) : IActivityLogService
@@ -259,5 +261,7 @@ public sealed class TorrentCompletionCallbackProcessorTests
 
         public Task<int> DeleteInactiveBeforeAsync(DateTimeOffset cutoffUtc,
             CancellationToken cancellationToken) => Task.FromResult(0);
+
+        public Task<int> CountAsync(CancellationToken cancellationToken) => Task.FromResult(0);
     }
 }

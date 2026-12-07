@@ -103,6 +103,10 @@ public struct TorrentCoreHostStatus: Codable, Hashable, Sendable {
     public var pausedCount: Int
     public var completedCount: Int
     public var errorCount: Int
+    public var waitingForFileCompletionCount: Int
+    /// Rows in the History and Logs tables, for the Dashboard (UI-001 slice 11).
+    public var historyRecordCount: Int
+    public var logEntryCount: Int
     public var currentConnectedPeerCount: Int
     public var currentDownloadRateBytesPerSecond: Int64
     public var currentUploadRateBytesPerSecond: Int64

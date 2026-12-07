@@ -4,7 +4,6 @@ import TorrentCoreAPI
 public protocol TorrentCoreServiceClientProtocol: Sendable {
     func probe() async throws -> TorrentCoreServiceHealth
     func hostStatus() async throws -> TorrentCoreHostStatus
-    func dashboardLifecycle() async throws -> TorrentCoreDashboardLifecycle
     func torrents() async throws -> [TorrentCoreTorrentSummary]
     func torrent(id: UUID) async throws -> TorrentCoreTorrentDetail
     func categories() async throws -> [TorrentCoreCategory]

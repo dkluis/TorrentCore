@@ -43,6 +43,7 @@ public sealed class SqliteActivityLogServiceTests
                 ["at-cutoff", "new-service", "old-live"],
                 await ReadEventTypesAsync(databaseFilePath)
             );
+            Assert.Equal(3, await service.CountAsync(CancellationToken.None));
         }
         finally
         {
