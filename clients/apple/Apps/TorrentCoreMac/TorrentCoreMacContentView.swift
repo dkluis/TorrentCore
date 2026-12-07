@@ -355,7 +355,8 @@ struct TorrentCoreMacContentView: View {
                 selectedTorrentID: $selectedHistoryTorrentID,
                 isInspectorPresented: $isHistoryInspectorPresented,
                 contextChanged: updateFeatureContext,
-                showTorrent: showTorrent
+                showTorrent: showTorrent,
+                showLogs: showLogs
             )
         case .logs:
             TorrentCoreMacLogsView(

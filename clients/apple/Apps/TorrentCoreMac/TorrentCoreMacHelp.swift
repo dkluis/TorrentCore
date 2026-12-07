@@ -3,6 +3,9 @@ import TorrentCoreFeatures
 
 struct TorrentCoreMacHelpButton: View {
     let content: TorrentCoreHelpContent
+    /// Inside an overlay the hover note is the popover hover note, as `.help` shows nothing over the table beneath
+    /// (UI-001 slice 9, B-18).
+    var isInOverlay = false
 
     @State private var isPresented = false
 
@@ -18,7 +21,8 @@ struct TorrentCoreMacHelpButton: View {
         .buttonStyle(.plain)
         .accessibilityLabel("Help for \(content.label)")
         .accessibilityIdentifier("help.\(identifierComponent)")
-        .help(content.summary)
+        .modifier(TorrentCoreMacHelpButtonHoverNote(text: content.summary, isInOverlay: isInOverlay,
+                                                     isDetailShown: isPresented))
         .popover(isPresented: $isPresented, arrowEdge: .trailing) {
             VStack(alignment: .leading, spacing: 10) {
                 Text(content.label)
@@ -45,6 +49,22 @@ struct TorrentCoreMacHelpButton: View {
                 }
             }
             .trimmingCharacters(in: CharacterSet(charactersIn: "-"))
+    }
+}
+
+/// The help button's hover note: `.help` outside overlays, the popover hover note inside them, and none while the
+/// button's own help popover is open.
+private struct TorrentCoreMacHelpButtonHoverNote: ViewModifier {
+    let text: String
+    let isInOverlay: Bool
+    let isDetailShown: Bool
+
+    func body(content: Content) -> some View {
+        if isInOverlay {
+            content.torrentCoreHelp(isDetailShown ? "" : text)
+        } else {
+            content.help(text)
+        }
     }
 }
 

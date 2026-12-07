@@ -83,6 +83,40 @@ public struct TorrentCoreFeatureSnapshot<Value: Sendable>: Sendable {
     }
 }
 
+/// The torrent actions in the Torrents overlay (UI-001 slice 9, TUI-016).
+public enum TorrentCoreTorrentAction: CaseIterable, Sendable {
+    case pause
+    case resume
+    case makeNext
+    case hold
+    case releaseHold
+    case resumeNext
+    case resumeOnHold
+    case refreshMetadata
+    case resetMetadataSession
+    case retryCompletionCallback
+    case remove
+}
+
+extension TorrentCoreActionReasons {
+    /// The Service's reason that `action` is unavailable for the torrent's state.
+    public func reason(for action: TorrentCoreTorrentAction) -> String? {
+        switch action {
+        case .pause: pause
+        case .resume: resume
+        case .makeNext: makeNext
+        case .hold: hold
+        case .releaseHold: releaseHold
+        case .resumeNext: resumeNext
+        case .resumeOnHold: resumeOnHold
+        case .refreshMetadata: refreshMetadata
+        case .resetMetadataSession: resetMetadataSession
+        case .retryCompletionCallback: retryCompletionCallback
+        case .remove: remove
+        }
+    }
+}
+
 public enum TorrentCoreFeatureActionError: Error, Equatable, Sendable {
     case offline
     case capabilityUnavailable
@@ -443,6 +477,66 @@ public final class TorrentCoreFeatureSession {
 
     public func canRetryCompletionCallback(_ torrent: TorrentCoreTorrentSummary) -> Bool {
         connectionState.isConnected && torrent.canRetryCompletionCallback
+    }
+
+    /// Whether `action` can run now for `torrent`: connected, no other action running, the Service offers it, and
+    /// the torrent's state allows it.
+    public func isActionAvailable(
+        _ action: TorrentCoreTorrentAction,
+        for torrent: TorrentCoreTorrentSummary,
+        isActing: Bool
+    ) -> Bool {
+        !isActing && hostOffers(action) && Self.torrentAllows(action, torrent) && connectionState.isConnected
+    }
+
+    /// Why `action` is unavailable for `torrent`, shown as the greyed button's hover note (UI-001 slice 9, B-18;
+    /// wording agreed 2026-12-07): the first that applies of not connected, another action still running, the
+    /// Service not offering the action, and the Service's own reason for the torrent's state (slice 8, A-02).
+    /// Nil when the action is available.
+    public func unavailableReason(
+        _ action: TorrentCoreTorrentAction,
+        for torrent: TorrentCoreTorrentSummary,
+        isActing: Bool
+    ) -> String? {
+        guard connectionState.isConnected else {
+            return TorrentCoreFeatureActionError.offline.errorDescription
+        }
+        if isActing {
+            return TorrentCoreFeatureActionError.actionAlreadyInProgress.errorDescription
+        }
+        guard hostOffers(action) else {
+            return TorrentCoreFeatureActionError.capabilityUnavailable.errorDescription
+        }
+        guard !Self.torrentAllows(action, torrent) else {
+            return nil
+        }
+        return torrent.actionReasons.reason(for: action)
+    }
+
+    private func hostOffers(_ action: TorrentCoreTorrentAction) -> Bool {
+        switch action {
+        case .pause: hostStatus.value?.supportsPause == true
+        case .resume: hostStatus.value?.supportsResume == true
+        case .remove: hostStatus.value?.supportsRemove == true
+        case .makeNext, .hold, .releaseHold, .resumeNext, .resumeOnHold, .refreshMetadata, .resetMetadataSession,
+             .retryCompletionCallback: true
+        }
+    }
+
+    private static func torrentAllows(_ action: TorrentCoreTorrentAction, _ torrent: TorrentCoreTorrentSummary) -> Bool {
+        switch action {
+        case .pause: torrent.canPause
+        case .resume: torrent.canResume
+        case .makeNext: torrent.canMakeNext
+        case .hold: torrent.canHold
+        case .releaseHold: torrent.canReleaseHold
+        case .resumeNext: torrent.canResumeNext
+        case .resumeOnHold: torrent.canResumeOnHold
+        case .refreshMetadata: torrent.canRefreshMetadata
+        case .resetMetadataSession: torrent.torrentID != nil && torrent.canResetMetadataSession
+        case .retryCompletionCallback: torrent.canRetryCompletionCallback
+        case .remove: torrent.canRemove
+        }
     }
 
     public func addMagnet(

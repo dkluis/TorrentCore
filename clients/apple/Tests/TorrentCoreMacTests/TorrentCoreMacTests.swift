@@ -562,3 +562,37 @@ func nativeViewsTakeListsAndOperatorWordingFromTheService() throws {
     }
     #expect(violations.isEmpty, "Use the Service lists and wording: \(violations.joined(separator: "; "))")
 }
+
+@Test
+func overlaysUseThePopoverHoverNote() throws {
+    // UI-001 slice 9 (B-18): macOS shows no `.help` tooltip over the table beneath an overlay, so the Torrents,
+    // History, and Logs overlays use `torrentCoreHelp`; `.help` stays outside overlays.
+    let appFolder = URL(fileURLWithPath: #filePath)
+        .deletingLastPathComponent()
+        .deletingLastPathComponent()
+        .deletingLastPathComponent()
+        .appendingPathComponent("Apps/TorrentCoreMac", isDirectory: true)
+    let overlays: [(file: String, start: String, end: String)] = [
+        ("TorrentCoreMacTorrentsView.swift", "private struct TorrentCoreMacTorrentInspector: View {",
+         "enum TorrentCoreMacMagnetValidation {"),
+        ("TorrentCoreMacHistoryView.swift", "private var historyInspector: some View {",
+         "private func copyMagnet(_ magnetURI: String?) {"),
+        ("TorrentCoreMacLogsView.swift", "private func logRelatedData(", "private var selectedLog:"),
+        ("TorrentCoreMacComponents.swift", "// MARK: - Overlay pieces", "struct TorrentCoreMacCopyButton: View {"),
+        ("TorrentCoreMacComponents.swift", "private struct TorrentCoreMacTrailingOverlayModifier",
+         "private struct TorrentCoreMacFixedTrailingOverlayModifier"),
+    ]
+    var violations: [String] = []
+    for overlay in overlays {
+        let text = try String(contentsOf: appFolder.appendingPathComponent(overlay.file), encoding: .utf8)
+        let start = try #require(text.range(of: overlay.start), "\(overlay.file): \(overlay.start)")
+        let end = try #require(
+            text.range(of: overlay.end, range: start.upperBound..<text.endIndex),
+            "\(overlay.file): \(overlay.end)"
+        )
+        if text[start.lowerBound..<end.lowerBound].contains(".help(") {
+            violations.append(overlay.file)
+        }
+    }
+    #expect(violations.isEmpty, "Use torrentCoreHelp inside overlays: \(violations.joined(separator: ", "))")
+}

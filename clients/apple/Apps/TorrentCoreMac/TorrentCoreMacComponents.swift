@@ -377,7 +377,7 @@ private struct TorrentCoreMacTrailingOverlayModifier<OverlayContent: View>: View
                                         dragStartWidth = nil
                                     }
                             )
-                            .help("Drag to resize details")
+                            .torrentCoreHelp("Drag to resize details")
                     }
                     .shadow(color: .black.opacity(0.18), radius: 12, x: -4)
                     .contentShape(Rectangle())
@@ -439,67 +439,6 @@ extension View {
     }
 }
 
-struct TorrentCoreMacCopyableDetailRow: View {
-    let label: String
-    let value: String?
-    let accessibilityIdentifier: String
-
-    @State private var copied = false
-    @State private var resetTask: Task<Void, Never>?
-
-    var body: some View {
-        LabeledContent(label) {
-            VStack(alignment: .trailing, spacing: 6) {
-                Text(displayValue)
-                    .multilineTextAlignment(.trailing)
-                    .textSelection(.enabled)
-
-                Button {
-                    copyToPasteboard()
-                } label: {
-                    Label(copied ? "Copied" : "Copy", systemImage: copied ? "checkmark" : "doc.on.doc")
-                }
-                .disabled(copyValue == nil)
-                .accessibilityLabel(copied ? "Copied \(label)" : "Copy \(label)")
-                .accessibilityIdentifier(accessibilityIdentifier)
-                .help(copied ? "Copied \(label)" : "Copy \(label)")
-            }
-        }
-        .onDisappear {
-            resetTask?.cancel()
-        }
-    }
-
-    private var copyValue: String? {
-        let trimmed = (value ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-        return trimmed.isEmpty ? nil : trimmed
-    }
-
-    private var displayValue: String {
-        copyValue ?? TorrentCoreDisplayFormatter.missing
-    }
-
-    private func copyToPasteboard() {
-        guard let copyValue else {
-            return
-        }
-        resetTask?.cancel()
-        let pasteboard = NSPasteboard.general
-        pasteboard.clearContents()
-        copied = pasteboard.setString(copyValue, forType: .string)
-        guard copied else {
-            return
-        }
-        resetTask = Task {
-            try? await Task.sleep(for: .seconds(2))
-            guard !Task.isCancelled else {
-                return
-            }
-            copied = false
-        }
-    }
-}
-
 /// ⌘R inside a sheet, where the main toolbar's Refresh cannot be reached; it has no button of its own, as the baseline
 /// keeps Refresh in the toolbar only (UI-001 slice 5, B-07).
 struct TorrentCoreMacRefreshShortcut: View {
@@ -511,5 +450,407 @@ struct TorrentCoreMacRefreshShortcut: View {
             .opacity(0)
             .frame(width: 0, height: 0)
             .accessibilityHidden(true)
+    }
+}
+
+// MARK: - Overlay pieces (UI-001 slice 9, as TVMaze's overlay components)
+
+/// A hover note that also works inside overlays (UI-001 slice 9, B-18; TVMaze NUI-066). The overlays sit on top of a
+/// table, and macOS shows no `.help` tooltip there; this note opens as a small popover after the pointer rests on the
+/// control and closes when it leaves. A click or key press while the pointer is on the control closes it (or stops it
+/// opening) before the control acts, so the note is never still open while a sheet opens or the view changes. An
+/// empty text shows nothing.
+private struct TorrentCoreMacHoverNoteModifier: ViewModifier {
+    let text: String
+    @State private var isShown = false
+    @State private var showTask: Task<Void, Never>?
+    @State private var eventMonitor: Any?
+
+    func body(content: Content) -> some View {
+        content
+            .onHover { isInside in
+                cancelShowing()
+                guard isInside, !text.isEmpty else {
+                    isShown = false
+                    stopWatchingEvents()
+                    return
+                }
+                watchEvents()
+                showTask = Task { @MainActor in
+                    try? await Task.sleep(for: .milliseconds(600))
+                    guard !Task.isCancelled else {
+                        return
+                    }
+                    isShown = true
+                }
+            }
+            .onChange(of: text) { _, newText in
+                if newText.isEmpty {
+                    cancelShowing()
+                    isShown = false
+                }
+            }
+            .onDisappear {
+                cancelShowing()
+                isShown = false
+                stopWatchingEvents()
+            }
+            .popover(isPresented: $isShown, arrowEdge: .bottom) {
+                Text(text)
+                    .torrentCoreFont(.callout)
+                    .frame(maxWidth: 280, alignment: .leading)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(8)
+            }
+            .accessibilityHint(text)
+    }
+
+    private func cancelShowing() {
+        showTask?.cancel()
+        showTask = nil
+    }
+
+    /// While the pointer is on the control, a mouse-down or key press closes the note before the event reaches the
+    /// control; the event itself goes on unchanged.
+    private func watchEvents() {
+        stopWatchingEvents()
+        eventMonitor = NSEvent.addLocalMonitorForEvents(
+            matching: [.leftMouseDown, .rightMouseDown, .otherMouseDown, .keyDown]
+        ) { event in
+            MainActor.assumeIsolated {
+                cancelShowing()
+                isShown = false
+            }
+            return event
+        }
+    }
+
+    private func stopWatchingEvents() {
+        if let eventMonitor {
+            NSEvent.removeMonitor(eventMonitor)
+        }
+        eventMonitor = nil
+    }
+}
+
+extension View {
+    /// Hover note for a control inside an overlay; outside overlays `.help` works and stays in use.
+    func torrentCoreHelp(_ text: String) -> some View {
+        modifier(TorrentCoreMacHoverNoteModifier(text: text))
+    }
+}
+
+/// Overlay heading (UI-001 slice 9, B-15; TVMaze NUI-036): the item's name, or its record type when it has none, with
+/// a grey subtitle of record type and state joined by " · ".
+struct TorrentCoreMacOverlayTitle: View {
+    let title: String
+    let subtitle: String
+    var help: TorrentCoreHelpContent?
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 6) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title)
+                    .torrentCoreFont(.headline)
+                    .lineLimit(2)
+                    .textSelection(.enabled)
+                if !subtitle.isEmpty {
+                    Text(subtitle)
+                        .torrentCoreFont(.caption)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                }
+            }
+            .accessibilityElement(children: .combine)
+            if let help {
+                TorrentCoreMacHelpButton(content: help, isInOverlay: true)
+            }
+        }
+    }
+
+    /// The name, or the record type when the name is blank.
+    static func name(_ name: String?, or recordType: String) -> String {
+        let trimmed = (name ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        return trimmed.isEmpty ? recordType : trimmed
+    }
+
+    /// The non-blank parts joined with " · ".
+    static func subtitle(_ parts: String...) -> String {
+        parts
+            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .filter { !$0.isEmpty }
+            .joined(separator: " · ")
+    }
+}
+
+/// A headed group in an overlay, in a tinted box (UI-001 slice 9, TUI-015).
+struct TorrentCoreMacOverlayGroup<Content: View>: View {
+    let title: String
+    @ViewBuilder let content: () -> Content
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 9) {
+            Text(title).torrentCoreFont(.headline)
+            content()
+        }
+        .padding(12)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(.quaternary.opacity(0.35), in: RoundedRectangle(cornerRadius: 10))
+    }
+}
+
+/// The Related Data group at the top of an overlay (UI-001 slice 9, TUI-016, TUI-034): one link per related view.
+struct TorrentCoreMacRelatedData<Content: View>: View {
+    @ViewBuilder let content: () -> Content
+
+    var body: some View {
+        TorrentCoreMacOverlayGroup(title: "Related Data") {
+            TorrentCoreMacWrappingRow().callAsFunction { content() }
+        }
+    }
+}
+
+/// The action groups at the bottom of an overlay (UI-001 slice 9, TUI-016): "Actions", then "Remove". Buttons wrap to
+/// the overlay's width; an action that does not apply stays visible, greyed, with a hover note saying why.
+struct TorrentCoreMacOverlayActions<Content: View>: View {
+    var title = "Actions"
+    @ViewBuilder let content: () -> Content
+
+    var body: some View {
+        TorrentCoreMacOverlayGroup(title: title) {
+            TorrentCoreMacWrappingRow().callAsFunction { content() }
+        }
+    }
+}
+
+/// Lays its children out left to right, starting a new row when the next one does not fit.
+struct TorrentCoreMacWrappingRow: Layout {
+    var spacing = 8.0
+
+    init(spacing: Double = 8) {
+        self.spacing = spacing
+    }
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let rows = arrange(width: proposal.width ?? .infinity, subviews: subviews)
+        let width = rows.map(\.width).max() ?? 0
+        let height = rows.map(\.height).reduce(0, +) + spacing * Double(max(rows.count - 1, 0))
+        return CGSize(width: proposal.width ?? width, height: height)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        var y = bounds.minY
+        for row in arrange(width: bounds.width, subviews: subviews) {
+            var x = bounds.minX
+            for index in row.indices {
+                let size = subviews[index].sizeThatFits(.unspecified)
+                subviews[index].place(at: CGPoint(x: x, y: y), proposal: ProposedViewSize(size))
+                x += size.width + spacing
+            }
+            y += row.height + spacing
+        }
+    }
+
+    private struct Row {
+        var indices: [Int] = []
+        var width = 0.0
+        var height = 0.0
+    }
+
+    private func arrange(width: Double, subviews: Subviews) -> [Row] {
+        var rows: [Row] = []
+        var current = Row()
+        for index in subviews.indices {
+            let size = subviews[index].sizeThatFits(.unspecified)
+            let widthWithItem = current.indices.isEmpty ? size.width : current.width + spacing + size.width
+            if !current.indices.isEmpty, widthWithItem > width {
+                rows.append(current)
+                current = Row()
+            }
+            current.width = current.indices.isEmpty ? size.width : current.width + spacing + size.width
+            current.height = max(current.height, size.height)
+            current.indices.append(index)
+        }
+        if !current.indices.isEmpty {
+            rows.append(current)
+        }
+        return rows
+    }
+}
+
+/// The field rows of an overlay group (UI-001 slice 9, TUI-024): labels in a fixed left column, each value
+/// left-aligned beside its label, as TVMaze's overlays.
+struct TorrentCoreMacOverlayFields<Content: View>: View {
+    @ViewBuilder let content: () -> Content
+
+    var body: some View {
+        Grid(alignment: .leading, horizontalSpacing: 18, verticalSpacing: 9) {
+            content()
+        }
+    }
+}
+
+/// The label column of an overlay field row.
+private struct TorrentCoreMacOverlayFieldLabel: View {
+    let label: String
+
+    var body: some View {
+        Text(label)
+            .fontWeight(.semibold)
+            .foregroundStyle(.secondary)
+            .frame(width: 125, alignment: .leading)
+    }
+}
+
+/// One overlay field: label left, value left-aligned beside it, wrapping when long.
+struct TorrentCoreMacOverlayField: View {
+    let label: String
+    let value: String
+    let accessibilityIdentifier: String?
+
+    init(_ label: String, _ value: String, accessibilityIdentifier: String? = nil) {
+        self.label = label
+        self.value = value
+        self.accessibilityIdentifier = accessibilityIdentifier
+    }
+
+    var body: some View {
+        GridRow(alignment: .firstTextBaseline) {
+            TorrentCoreMacOverlayFieldLabel(label: label)
+            Text(value.isEmpty ? TorrentCoreDisplayFormatter.missing : value)
+                .textSelection(.enabled)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .accessibilityIdentifier(accessibilityIdentifier ?? "")
+        }
+    }
+}
+
+/// An ID or hash field: the value with a copy icon after it, showing "Copied" briefly (UI-001 slice 9, TUI-024,
+/// B-17). Copy is unavailable when there is no value.
+struct TorrentCoreMacOverlayCopyableField: View {
+    let label: String
+    let value: String?
+    let accessibilityIdentifier: String
+
+    init(_ label: String, _ value: String?, accessibilityIdentifier: String) {
+        self.label = label
+        self.value = value
+        self.accessibilityIdentifier = accessibilityIdentifier
+    }
+
+    private var copyValue: String? {
+        let trimmed = (value ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        return trimmed.isEmpty || trimmed == TorrentCoreDisplayFormatter.missing ? nil : trimmed
+    }
+
+    var body: some View {
+        GridRow(alignment: .firstTextBaseline) {
+            TorrentCoreMacOverlayFieldLabel(label: label)
+            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                Text(copyValue ?? TorrentCoreDisplayFormatter.missing)
+                    .textSelection(.enabled)
+                    .monospacedDigit()
+                    .fixedSize(horizontal: false, vertical: true)
+                TorrentCoreMacCopyButton(
+                    label: label,
+                    value: copyValue,
+                    accessibilityIdentifier: accessibilityIdentifier
+                )
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+}
+
+/// A long overlay value (callback summary, log message, magnet): the label on its own line, with any field action
+/// beside it, and the value under it, wrapping left-aligned, optionally capped at a number of lines.
+struct TorrentCoreMacOverlayLongField<Accessory: View>: View {
+    let label: String
+    let value: String
+    var lineLimit: Int?
+    @ViewBuilder let accessory: () -> Accessory
+
+    init(
+        _ label: String,
+        _ value: String,
+        lineLimit: Int? = nil,
+        @ViewBuilder accessory: @escaping () -> Accessory
+    ) {
+        self.label = label
+        self.value = value
+        self.lineLimit = lineLimit
+        self.accessory = accessory
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                TorrentCoreMacOverlayFieldLabel(label: label)
+                accessory()
+            }
+            Text(value.isEmpty ? TorrentCoreDisplayFormatter.missing : value)
+                .textSelection(.enabled)
+                .lineLimit(lineLimit)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+}
+
+extension TorrentCoreMacOverlayLongField where Accessory == EmptyView {
+    init(_ label: String, _ value: String, lineLimit: Int? = nil) {
+        self.init(label, value, lineLimit: lineLimit) { EmptyView() }
+    }
+}
+
+/// The copy icon beside an overlay value; it shows "Copied" for two seconds after copying.
+struct TorrentCoreMacCopyButton: View {
+    let label: String
+    let value: String?
+    let accessibilityIdentifier: String
+
+    @State private var copied = false
+    @State private var resetTask: Task<Void, Never>?
+
+    var body: some View {
+        Button {
+            copyToPasteboard()
+        } label: {
+            if copied {
+                Label("Copied", systemImage: "checkmark")
+                    .labelStyle(.titleAndIcon)
+            } else {
+                Image(systemName: "doc.on.doc")
+            }
+        }
+        .buttonStyle(.borderless)
+        .disabled(value == nil)
+        .torrentCoreHelp(copied ? "" : "Copy \(label)")
+        .accessibilityLabel(copied ? "Copied \(label)" : "Copy \(label)")
+        .accessibilityIdentifier(accessibilityIdentifier)
+        .onDisappear {
+            resetTask?.cancel()
+        }
+    }
+
+    private func copyToPasteboard() {
+        guard let value else {
+            return
+        }
+        resetTask?.cancel()
+        let pasteboard = NSPasteboard.general
+        pasteboard.clearContents()
+        copied = pasteboard.setString(value, forType: .string)
+        guard copied else {
+            return
+        }
+        resetTask = Task {
+            try? await Task.sleep(for: .seconds(2))
+            guard !Task.isCancelled else {
+                return
+            }
+            copied = false
+        }
     }
 }

@@ -518,6 +518,74 @@ func visibleRefreshUsesTheSelectedIntervalAndStopsWhenCancelled() async throws {
 
 @Test
 @MainActor
+func unavailableActionsGiveTheFirstReasonThatApplies() async throws {
+    let profile = try TorrentCoreConnectionProfile(
+        name: "Reasons",
+        address: "http://reasons.test:7033"
+    )
+    var torrent = TorrentCorePreviewFixtures.downloadingTorrent
+    torrent.canPause = true
+    torrent.canResume = false
+    torrent.actionReasons.resume = "Only a paused torrent or one in error can be resumed."
+    let client = FakeServiceClient(torrents: [torrent])
+    let session = TorrentCoreFeatureSession(
+        profileStore: MemoryProfileStore(.init(profiles: [profile], activeProfileID: profile.id)),
+        clientFactory: FakeClientFactory(clients: [profile.baseURL: client]),
+        restartRecoveryDelay: 0
+    )
+
+    #expect(session.unavailableReason(.pause, for: torrent, isActing: false)
+        == "Refresh the TorrentCore connection before performing this action.")
+    #expect(!session.isActionAvailable(.pause, for: torrent, isActing: false))
+
+    try await session.load()
+    session.setContext(.torrents)
+    await session.refresh()
+
+    #expect(session.unavailableReason(.pause, for: torrent, isActing: false) == nil)
+    #expect(session.isActionAvailable(.pause, for: torrent, isActing: false))
+    #expect(session.unavailableReason(.resume, for: torrent, isActing: false)
+        == "Only a paused torrent or one in error can be resumed.")
+    #expect(!session.isActionAvailable(.resume, for: torrent, isActing: false))
+
+    #expect(session.unavailableReason(.pause, for: torrent, isActing: true)
+        == "Wait for the current TorrentCore action to finish.")
+    #expect(session.unavailableReason(.resume, for: torrent, isActing: true)
+        == "Wait for the current TorrentCore action to finish.")
+    #expect(!session.isActionAvailable(.pause, for: torrent, isActing: true))
+
+    await client.setSupportsPause(false)
+    await session.refresh()
+    #expect(session.unavailableReason(.pause, for: torrent, isActing: false)
+        == "TorrentCore does not currently allow this action.")
+    #expect(!session.isActionAvailable(.pause, for: torrent, isActing: false))
+}
+
+@Test
+func everyTorrentActionReadsItsOwnServiceReason() {
+    var reasons = TorrentCoreActionReasons()
+    reasons.pause = "pause"
+    reasons.resume = "resume"
+    reasons.makeNext = "makeNext"
+    reasons.hold = "hold"
+    reasons.releaseHold = "releaseHold"
+    reasons.resumeNext = "resumeNext"
+    reasons.resumeOnHold = "resumeOnHold"
+    reasons.refreshMetadata = "refreshMetadata"
+    reasons.resetMetadataSession = "resetMetadataSession"
+    reasons.retryCompletionCallback = "retryCompletionCallback"
+    reasons.remove = "remove"
+
+    let read = TorrentCoreTorrentAction.allCases.map { reasons.reason(for: $0) }
+
+    #expect(read == [
+        "pause", "resume", "makeNext", "hold", "releaseHold", "resumeNext", "resumeOnHold",
+        "refreshMetadata", "resetMetadataSession", "retryCompletionCallback", "remove",
+    ])
+}
+
+@Test
+@MainActor
 func peerAndTrackerDiagnosticsUseTheGlobalRefreshInterval() async throws {
     let profile = try TorrentCoreConnectionProfile(
         name: "Diagnostics polling",
@@ -1108,6 +1176,10 @@ private actor FakeServiceClient: TorrentCoreServiceClientProtocol {
 
     func setServiceInstanceID(_ serviceInstanceID: UUID) {
         hostStatusValue.serviceInstanceID = serviceInstanceID
+    }
+
+    func setSupportsPause(_ supportsPause: Bool) {
+        hostStatusValue.supportsPause = supportsPause
     }
 
     func failAllowedValues(_ error: TorrentCoreClientError?) {

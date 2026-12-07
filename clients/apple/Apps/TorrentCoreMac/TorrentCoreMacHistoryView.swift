@@ -337,6 +337,7 @@ struct TorrentCoreMacHistoryView: View {
     @Binding var isInspectorPresented: Bool
     let contextChanged: () -> Void
     let showTorrent: (UUID) -> Void
+    let showLogs: (UUID) -> Void
 
     @AppStorage("TorrentCore.Mac.History.PageSize.v1")
     private var storedPageSize = TorrentCoreMacTableSupport.defaultPageSize
@@ -363,7 +364,8 @@ struct TorrentCoreMacHistoryView: View {
         selectedTorrentID: Binding<UUID?>,
         isInspectorPresented: Binding<Bool>,
         contextChanged: @escaping () -> Void,
-        showTorrent: @escaping (UUID) -> Void
+        showTorrent: @escaping (UUID) -> Void,
+        showLogs: @escaping (UUID) -> Void
     ) {
         self.session = session
         _filters = filters
@@ -372,6 +374,7 @@ struct TorrentCoreMacHistoryView: View {
         _isInspectorPresented = isInspectorPresented
         self.contextChanged = contextChanged
         self.showTorrent = showTorrent
+        self.showLogs = showLogs
 
         _draft = State(initialValue: filters.wrappedValue)
         _selectedHistoryKey = State(
@@ -1011,121 +1014,142 @@ struct TorrentCoreMacHistoryView: View {
         ScrollView {
             if let detail = session.historyDetail.value {
                 VStack(alignment: .leading, spacing: 12) {
-                    HStack {
-                        Text(detail.name ?? "History Detail")
-                            .torrentCoreFont(.title2, weight: .semibold)
-                        TorrentCoreMacHelpButton(
-                            content: TorrentCoreHelpCatalog.History.selectedEntry
-                        )
-                    }
+                    TorrentCoreMacOverlayTitle(
+                        title: TorrentCoreMacOverlayTitle.name(detail.name, or: "History Record"),
+                        subtitle: TorrentCoreMacOverlayTitle.subtitle(
+                            "History",
+                            TorrentCoreDisplayFormatter.codeWords(detail.outcome.rawValue)
+                        ),
+                        help: TorrentCoreHelpCatalog.History.selectedEntry
+                    )
                     .padding(.trailing, 36)
-                    .textSelection(.enabled)
+                    historyRelatedData(detail)
                     TorrentCoreMacPhaseBanner(
                         phase: session.historyDetail.phase,
                         lastSuccessfulAt: session.historyDetail.lastSuccessfulAt
                     )
-                    TorrentCoreMacDetailRow(
-                        label: "Outcome",
-                        value: TorrentCoreDisplayFormatter.codeWords(detail.outcome.rawValue)
-                    )
-                    TorrentCoreMacDetailRow(
-                        label: "State",
-                        value: TorrentCoreDisplayFormatter.codeWords(detail.latestTorrentState)
-                    )
-                    TorrentCoreMacDetailRow(
-                        label: "Progress",
-                        value: TorrentCoreDisplayFormatter.percent(
-                            detail.latestProgressPercent
-                        )
-                    )
-                    TorrentCoreMacDetailRow(
-                        label: "Category",
-                        value: TorrentCoreDisplayFormatter.operatorValue(detail.categoryKey)
-                    )
-                    TorrentCoreMacDetailRow(
-                        label: "Submitted",
-                        value: TorrentCoreDisplayFormatter.timestamp(detail.submittedAt)
-                    )
-                    TorrentCoreMacDetailRow(
-                        label: "Last Updated",
-                        value: TorrentCoreDisplayFormatter.timestamp(detail.lastUpdatedAt)
-                    )
-                    TorrentCoreMacDetailRow(
-                        label: "Removed",
-                        value: TorrentCoreDisplayFormatter.timestamp(detail.removedAt)
-                    )
-                    TorrentCoreMacDetailRow(
-                        label: "Removal Kind",
-                        value: TorrentCoreDisplayFormatter.codeWords(detail.removalKind?.rawValue)
-                    )
-                    TorrentCoreMacDetailRow(
-                        label: "Removal Reason",
-                        value: TorrentCoreDisplayFormatter.codeWords(detail.removalReason)
-                    )
-                    Divider()
-                    if let rejection = detail.payloadRejection {
-                        Text("Payload Rejection").torrentCoreFont(.headline)
-                        TorrentCoreMacDetailRow(label: "Reason", value: TorrentCoreDisplayFormatter.splitIdentifier(rejection.reason))
-                        TorrentCoreMacDetailRow(label: "Phase", value: TorrentCoreDisplayFormatter.splitIdentifier(rejection.phase))
-                        TorrentCoreMacDetailRow(label: "Offending Files", value: rejection.offendingFiles.joined(separator: " | "))
-                        TorrentCoreMacDetailRow(label: "Observed Files", value: rejection.observedFiles.joined(separator: " | "))
-                        TorrentCoreMacDetailRow(label: "Next Attempt", value: TorrentCoreDisplayFormatter.timestamp(rejection.nextAttemptAt))
-                        TorrentCoreMacDetailRow(label: "Data Deleted", value: yesNo(detail.dataDeleted))
-                        Divider()
-                    }
-                    Text("Callback Feedback")
-                        .torrentCoreFont(.headline)
-                    TorrentCoreMacDetailRow(
-                        label: "Summary",
-                        value: TorrentCoreCompletionCallbackPresentation.feedbackSummary(
-                            detail.completionCallbackFeedback
-                        ) ?? TorrentCoreDisplayFormatter.missing
-                    )
-                    .accessibilityIdentifier("history.feedback.summary")
-                    TorrentCoreMacDetailRow(
-                        label: "Received",
-                        value: TorrentCoreDisplayFormatter.timestamp(
-                            detail.completionCallbackFeedback?.receivedAt
-                        )
-                    )
-                    .accessibilityIdentifier("history.feedback.received")
-                    TorrentCoreMacDetailRow(
-                        label: "Final Result",
-                        value: TorrentCoreDisplayFormatter.operatorValue(
-                            detail.completionCallbackFeedback?.finalState
-                        )
-                    )
-                    .accessibilityIdentifier("history.feedback.finalResult")
-                    TorrentCoreMacDetailRow(
-                        label: "Reason",
-                        value: TorrentCoreDisplayFormatter.operatorValue(
-                            detail.completionCallbackFeedback?.reasonCode
-                        )
-                    )
-                    .accessibilityIdentifier("history.feedback.reason")
-                    historyMagnetRow(detail.magnetURI)
-                    TorrentCoreMacDetailRow(
-                        label: "Info Hash",
-                        value: TorrentCoreDisplayFormatter.operatorValue(detail.infoHash)
-                    )
-                    TorrentCoreMacCopyableDetailRow(
-                        label: "Torrent ID",
-                        value: detail.torrentID?.uuidString,
-                        accessibilityIdentifier: "history.copyTorrentID"
-                    )
-                    TorrentCoreMacCopyableDetailRow(
-                        label: "Service Instance ID",
-                        value: detail.serviceInstanceIDLastSeen?.uuidString,
-                        accessibilityIdentifier: "history.copyServiceInstanceID"
-                    )
-                    if detail.outcome == .active, let torrentID = detail.torrentID {
-                        Divider()
-                        Button {
-                            showTorrent(torrentID)
-                        } label: {
-                            Label("Show in Torrents", systemImage: "arrow.down.circle")
+                    TorrentCoreMacOverlayGroup(title: "Record") {
+                        TorrentCoreMacOverlayFields {
+                            TorrentCoreMacOverlayField(
+                                "Outcome",
+                                TorrentCoreDisplayFormatter.codeWords(detail.outcome.rawValue)
+                            )
+                            TorrentCoreMacOverlayField(
+                                "State",
+                                TorrentCoreDisplayFormatter.codeWords(detail.latestTorrentState)
+                            )
+                            TorrentCoreMacOverlayField(
+                                "Progress",
+                                TorrentCoreDisplayFormatter.percent(detail.latestProgressPercent)
+                            )
+                            TorrentCoreMacOverlayField(
+                                "Category",
+                                TorrentCoreDisplayFormatter.operatorValue(detail.categoryKey)
+                            )
+                            TorrentCoreMacOverlayField(
+                                "Submitted",
+                                TorrentCoreDisplayFormatter.timestamp(detail.submittedAt)
+                            )
+                            TorrentCoreMacOverlayField(
+                                "Last Updated",
+                                TorrentCoreDisplayFormatter.timestamp(detail.lastUpdatedAt)
+                            )
                         }
-                        .disabled(!session.connectionState.isConnected)
+                    }
+                    TorrentCoreMacOverlayGroup(title: "Removal") {
+                        TorrentCoreMacOverlayFields {
+                            TorrentCoreMacOverlayField(
+                                "Removed",
+                                TorrentCoreDisplayFormatter.timestamp(detail.removedAt)
+                            )
+                            TorrentCoreMacOverlayField(
+                                "Removal Kind",
+                                TorrentCoreDisplayFormatter.codeWords(detail.removalKind?.rawValue)
+                            )
+                            TorrentCoreMacOverlayField(
+                                "Removal Reason",
+                                TorrentCoreDisplayFormatter.codeWords(detail.removalReason)
+                            )
+                        }
+                    }
+                    if let rejection = detail.payloadRejection {
+                        TorrentCoreMacOverlayGroup(title: "Payload Rejection") {
+                            TorrentCoreMacOverlayFields {
+                                TorrentCoreMacOverlayField(
+                                    "Reason",
+                                    TorrentCoreDisplayFormatter.splitIdentifier(rejection.reason)
+                                )
+                                TorrentCoreMacOverlayField(
+                                    "Phase",
+                                    TorrentCoreDisplayFormatter.splitIdentifier(rejection.phase)
+                                )
+                                TorrentCoreMacOverlayField(
+                                    "Offending Files",
+                                    rejection.offendingFiles.joined(separator: " | ")
+                                )
+                                TorrentCoreMacOverlayField(
+                                    "Observed Files",
+                                    rejection.observedFiles.joined(separator: " | ")
+                                )
+                                TorrentCoreMacOverlayField(
+                                    "Next Attempt",
+                                    TorrentCoreDisplayFormatter.timestamp(rejection.nextAttemptAt)
+                                )
+                                TorrentCoreMacOverlayField("Data Deleted", yesNo(detail.dataDeleted))
+                            }
+                        }
+                    }
+                    TorrentCoreMacOverlayGroup(title: "Callback Feedback") {
+                        TorrentCoreMacOverlayFields {
+                            TorrentCoreMacOverlayLongField(
+                                "Summary",
+                                TorrentCoreCompletionCallbackPresentation.feedbackSummary(
+                                    detail.completionCallbackFeedback
+                                ) ?? TorrentCoreDisplayFormatter.missing
+                            )
+                            .accessibilityIdentifier("history.feedback.summary")
+                            TorrentCoreMacOverlayField(
+                                "Received",
+                                TorrentCoreDisplayFormatter.timestamp(
+                                    detail.completionCallbackFeedback?.receivedAt
+                                ),
+                                accessibilityIdentifier: "history.feedback.received"
+                            )
+                            TorrentCoreMacOverlayField(
+                                "Final Result",
+                                TorrentCoreDisplayFormatter.operatorValue(
+                                    detail.completionCallbackFeedback?.finalState
+                                ),
+                                accessibilityIdentifier: "history.feedback.finalResult"
+                            )
+                            TorrentCoreMacOverlayField(
+                                "Reason",
+                                TorrentCoreDisplayFormatter.operatorValue(
+                                    detail.completionCallbackFeedback?.reasonCode
+                                ),
+                                accessibilityIdentifier: "history.feedback.reason"
+                            )
+                        }
+                    }
+                    TorrentCoreMacOverlayGroup(title: "Identifiers") {
+                        TorrentCoreMacOverlayFields {
+                            historyMagnetRow(detail.magnetURI)
+                            TorrentCoreMacOverlayCopyableField(
+                                "Info Hash",
+                                TorrentCoreDisplayFormatter.operatorValue(detail.infoHash),
+                                accessibilityIdentifier: "history.copyInfoHash"
+                            )
+                            TorrentCoreMacOverlayCopyableField(
+                                "Torrent ID",
+                                detail.torrentID?.uuidString,
+                                accessibilityIdentifier: "history.copyTorrentID"
+                            )
+                            TorrentCoreMacOverlayCopyableField(
+                                "Service Instance ID",
+                                detail.serviceInstanceIDLastSeen?.uuidString,
+                                accessibilityIdentifier: "history.copyServiceInstanceID"
+                            )
+                        }
                     }
                 }
                 .padding(16)
@@ -1148,21 +1172,47 @@ struct TorrentCoreMacHistoryView: View {
         }
     }
 
-    private func historyMagnetRow(_ magnetURI: String?) -> some View {
-        LabeledContent("Magnet") {
-            VStack(alignment: .trailing, spacing: 6) {
-                Text(copyableMagnetURI(magnetURI) ?? TorrentCoreDisplayFormatter.missing)
-                    .multilineTextAlignment(.trailing)
-                    .textSelection(.enabled)
-
-                Button {
-                    copyMagnet(magnetURI)
-                } label: {
-                    Label(magnetCopyStatus.label, systemImage: magnetCopyStatus.systemImage)
+    /// Links to the record's related views (UI-001 slice 9, TUI-016, TUI-034; wording agreed 2026-12-07). Torrent
+    /// opens the torrent while it is still in TorrentCore; Logs opens Logs set to the torrent's entries.
+    private func historyRelatedData(_ detail: TorrentCoreHistoryDetail) -> some View {
+        let isActive = detail.outcome == .active
+        let isConnected = session.connectionState.isConnected
+        let torrentNote = !isActive
+            ? "This torrent is no longer in TorrentCore."
+            : isConnected ? "" : TorrentCoreFeatureActionError.offline.errorDescription ?? ""
+        return TorrentCoreMacRelatedData {
+            Button("Torrent", systemImage: "arrow.down.circle") {
+                if let torrentID = detail.torrentID {
+                    showTorrent(torrentID)
                 }
-                .disabled(copyableMagnetURI(magnetURI) == nil)
-                .accessibilityIdentifier("history.copyMagnet")
             }
+            .disabled(!isActive || !isConnected || detail.torrentID == nil)
+            .torrentCoreHelp(torrentNote)
+            .accessibilityIdentifier("history.showTorrent")
+            Button("Logs", systemImage: "doc.text") {
+                if let torrentID = detail.torrentID {
+                    showLogs(torrentID)
+                }
+            }
+            .disabled(detail.torrentID == nil)
+            .accessibilityIdentifier("history.showLogs")
+        }
+    }
+
+    private func historyMagnetRow(_ magnetURI: String?) -> some View {
+        TorrentCoreMacOverlayLongField(
+            "Magnet",
+            copyableMagnetURI(magnetURI) ?? TorrentCoreDisplayFormatter.missing,
+            lineLimit: 3
+        ) {
+            Button {
+                copyMagnet(magnetURI)
+            } label: {
+                Label(magnetCopyStatus.label, systemImage: magnetCopyStatus.systemImage)
+            }
+            .buttonStyle(.borderless)
+            .disabled(copyableMagnetURI(magnetURI) == nil)
+            .accessibilityIdentifier("history.copyMagnet")
         }
     }
 

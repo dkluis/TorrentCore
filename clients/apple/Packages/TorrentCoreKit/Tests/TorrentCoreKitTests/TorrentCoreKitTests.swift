@@ -1381,3 +1381,34 @@ func textSizeStepsRunFromSmallerToLargest() {
     #expect(TorrentCoreTextSize.smaller.smaller == nil)
     #expect(TorrentCoreTextSize(rawValue: "unknown") == nil)
 }
+
+@Test
+func logDetailsJSONIsIndentedWithTheServiceKeyOrder() {
+    let text = #"{"torrentId":"a1","windowStartedAtUtc":"2026-12-06T10:00:00Z","counts":{"zeta":2,"alpha":1},"reasons":[],"empty":{},"list":[1,"x, y {z}"],"quote":"say \"hi\": [ok]"}"#
+
+    let indented = TorrentCoreDisplayFormatter.indentedJSON(text)
+
+    #expect(indented == """
+    {
+      "torrentId": "a1",
+      "windowStartedAtUtc": "2026-12-06T10:00:00Z",
+      "counts": {
+        "zeta": 2,
+        "alpha": 1
+      },
+      "reasons": [],
+      "empty": {},
+      "list": [
+        1,
+        "x, y {z}"
+      ],
+      "quote": "say \\"hi\\": [ok]"
+    }
+    """)
+}
+
+@Test
+func logDetailsThatAreNotJSONAreLeftToShowAsTheyAre() {
+    #expect(TorrentCoreDisplayFormatter.indentedJSON("Peer limit reached") == nil)
+    #expect(TorrentCoreDisplayFormatter.indentedJSON("{\"open\": ") == nil)
+}

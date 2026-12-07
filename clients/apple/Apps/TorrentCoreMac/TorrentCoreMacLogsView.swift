@@ -626,60 +626,91 @@ struct TorrentCoreMacLogsView: View {
         }
     }
 
+    /// Links to the entry's torrent and its History (UI-001 slice 9, TUI-016, TUI-034; wording agreed 2026-12-07).
+    private func logRelatedData(_ log: TorrentCoreActivityLogEntry) -> some View {
+        let note = log.torrentID == nil ? "This log entry is not about a torrent." : ""
+        return TorrentCoreMacRelatedData {
+            Button("Torrent", systemImage: "arrow.down.circle") {
+                if let torrentID = log.torrentID {
+                    showTorrent(torrentID)
+                }
+            }
+            .disabled(log.torrentID == nil)
+            .torrentCoreHelp(note)
+            .accessibilityIdentifier("logs.showTorrent")
+            Button("History", systemImage: "clock") {
+                if let torrentID = log.torrentID {
+                    showHistory(torrentID)
+                }
+            }
+            .disabled(log.torrentID == nil)
+            .torrentCoreHelp(note)
+            .accessibilityIdentifier("logs.showHistory")
+        }
+    }
+
     private var logInspector: some View {
         ScrollView {
             if let log = selectedLog {
                 VStack(alignment: .leading, spacing: 12) {
-                    HStack {
-                        Text(log.eventType ?? "Log Entry")
-                            .torrentCoreFont(.title2, weight: .semibold)
-                        TorrentCoreMacHelpButton(
-                            content: TorrentCoreHelpCatalog.Logs.selectedEntry
-                        )
-                    }
+                    TorrentCoreMacOverlayTitle(
+                        title: "Log Entry",
+                        subtitle: TorrentCoreMacOverlayTitle.subtitle(
+                            log.level ?? "",
+                            log.category.map { TorrentCoreDisplayFormatter.codeWords($0) } ?? ""
+                        ),
+                        help: TorrentCoreHelpCatalog.Logs.selectedEntry
+                    )
                     .padding(.trailing, 36)
-                    Text(log.message ?? "No message")
-                        .textSelection(.enabled)
-                    Divider()
-                    TorrentCoreMacDetailRow(
-                        label: "Occurred",
-                        value: TorrentCoreDisplayFormatter.timestamp(log.occurredAt)
-                    )
-                    TorrentCoreMacDetailRow(label: "Level", value: log.level ?? TorrentCoreDisplayFormatter.missing)
-                    TorrentCoreMacDetailRow(label: "Category", value: TorrentCoreDisplayFormatter.codeWords(log.category))
-                    TorrentCoreMacCopyableDetailRow(
-                        label: "Torrent ID",
-                        value: log.torrentID?.uuidString,
-                        accessibilityIdentifier: "logs.copyTorrentID"
-                    )
-                    TorrentCoreMacCopyableDetailRow(
-                        label: "Service Instance ID",
-                        value: log.serviceInstanceID?.uuidString,
-                        accessibilityIdentifier: "logs.copyServiceInstanceID"
-                    )
-                    TorrentCoreMacDetailRow(label: "Trace ID", value: log.traceID ?? TorrentCoreDisplayFormatter.missing)
-                    if let torrentID = log.torrentID {
-                        Divider()
-                        HStack {
-                            Button {
-                                showTorrent(torrentID)
-                            } label: {
-                                Label("Show Torrent", systemImage: "arrow.down.circle")
-                            }
-                            Button {
-                                showHistory(torrentID)
-                            } label: {
-                                Label("Show History", systemImage: "clock")
-                            }
+                    logRelatedData(log)
+                    TorrentCoreMacOverlayGroup(title: "Entry") {
+                        TorrentCoreMacOverlayFields {
+                            TorrentCoreMacOverlayLongField("Message", log.message ?? "No message")
+                            TorrentCoreMacOverlayField(
+                                "Occurred",
+                                TorrentCoreDisplayFormatter.timestamp(log.occurredAt)
+                            )
+                            TorrentCoreMacOverlayField("Level", log.level ?? TorrentCoreDisplayFormatter.missing)
+                            TorrentCoreMacOverlayField(
+                                "Category",
+                                TorrentCoreDisplayFormatter.codeWords(log.category)
+                            )
+                            TorrentCoreMacOverlayField(
+                                "Event Type",
+                                log.eventType ?? TorrentCoreDisplayFormatter.missing
+                            )
+                        }
+                    }
+                    TorrentCoreMacOverlayGroup(title: "Identifiers") {
+                        TorrentCoreMacOverlayFields {
+                            TorrentCoreMacOverlayCopyableField(
+                                "Torrent ID",
+                                log.torrentID?.uuidString,
+                                accessibilityIdentifier: "logs.copyTorrentID"
+                            )
+                            TorrentCoreMacOverlayCopyableField(
+                                "Service Instance ID",
+                                log.serviceInstanceID?.uuidString,
+                                accessibilityIdentifier: "logs.copyServiceInstanceID"
+                            )
+                            TorrentCoreMacOverlayCopyableField(
+                                "Trace ID",
+                                log.traceID,
+                                accessibilityIdentifier: "logs.copyTraceID"
+                            )
                         }
                     }
                     if let details = log.detailsJSON, !details.isEmpty {
-                        Divider()
-                        Text("Details")
-                            .torrentCoreFont(.headline)
-                        Text(details)
-                            .torrentCoreFont(.body, monospaced: true)
-                            .textSelection(.enabled)
+                        TorrentCoreMacOverlayGroup(title: "Details") {
+                            // Valid JSON shows indented, one key per line, as the Service wrote it (UI-001 slice 9,
+                            // TUI-033); other text shows as it is.
+                            Text(TorrentCoreDisplayFormatter.indentedJSON(details) ?? details)
+                                .torrentCoreFont(.body, monospaced: true)
+                                .textSelection(.enabled)
+                                .fixedSize(horizontal: false, vertical: true)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .accessibilityIdentifier("logs.details")
+                        }
                     }
                 }
                 .padding(16)

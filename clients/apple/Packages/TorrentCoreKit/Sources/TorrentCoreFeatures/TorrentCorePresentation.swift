@@ -303,6 +303,86 @@ public enum TorrentCoreDisplayFormatter {
             : value
     }
 
+    /// A log's details JSON indented, one key per line, keys and their order as the Service wrote them (UI-001
+    /// slice 9, TUI-033). Nil when the text is not valid JSON, so the caller shows it as it is.
+    public static func indentedJSON(_ text: String) -> String? {
+        guard let data = text.data(using: .utf8),
+              (try? JSONSerialization.jsonObject(with: data, options: [.fragmentsAllowed])) != nil
+        else {
+            return nil
+        }
+
+        let characters = Array(text)
+        var output = ""
+        var depth = 0
+        var isInString = false
+        var isEscaped = false
+        var index = 0
+
+        func newline() {
+            output.append("\n")
+            output.append(String(repeating: "  ", count: depth))
+        }
+
+        func nextSignificant(after position: Int) -> Character? {
+            var next = position + 1
+            while next < characters.count, characters[next].isWhitespace {
+                next += 1
+            }
+            return next < characters.count ? characters[next] : nil
+        }
+
+        while index < characters.count {
+            let character = characters[index]
+            if isInString {
+                output.append(character)
+                if isEscaped {
+                    isEscaped = false
+                } else if character == "\\" {
+                    isEscaped = true
+                } else if character == "\"" {
+                    isInString = false
+                }
+                index += 1
+                continue
+            }
+
+            switch character {
+            case "\"":
+                isInString = true
+                output.append(character)
+            case "{", "[":
+                let closing: Character = character == "{" ? "}" : "]"
+                if nextSignificant(after: index) == closing {
+                    output.append(character)
+                    output.append(closing)
+                    while characters[index] != closing {
+                        index += 1
+                    }
+                } else {
+                    output.append(character)
+                    depth += 1
+                    newline()
+                }
+            case "}", "]":
+                depth -= 1
+                newline()
+                output.append(character)
+            case ",":
+                output.append(character)
+                newline()
+            case ":":
+                output.append(": ")
+            default:
+                if !character.isWhitespace {
+                    output.append(character)
+                }
+            }
+            index += 1
+        }
+        return output
+    }
+
     private static let acronyms: Set<String> = ["vpn"]
 
     private static func displayWord(_ word: String) -> String {

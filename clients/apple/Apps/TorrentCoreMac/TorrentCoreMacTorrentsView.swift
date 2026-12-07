@@ -1678,153 +1678,72 @@ private struct TorrentCoreMacTorrentInspector: View {
         Group {
             if let selectedItem {
                 ScrollView {
-                    VStack(alignment: .leading, spacing: 16) {
-                        VStack(alignment: .leading, spacing: 6) {
-                            HStack {
-                                Text(selectedItem.name)
-                                    .torrentCoreFont(.title2, weight: .semibold)
-                                    .textSelection(.enabled)
-                                TorrentCoreMacHelpButton(
-                                    content: TorrentCoreHelpCatalog.Torrents.selectedTorrent
-                                )
-                                Spacer()
-                                Button("Close", systemImage: "xmark", action: close)
-                                    .labelStyle(.iconOnly)
-                                    .accessibilityIdentifier("inspector.close")
-                            }
-                            HStack {
-                                Text(TorrentCoreDisplayFormatter.state(
-                                    selectedItem.summary.state
-                                ))
-                                Text("•")
-                                Text(TorrentCoreDisplayFormatter.category(
-                                    selectedItem.summary.categoryKey
-                                ))
-                            }
-                            .foregroundStyle(.secondary)
+                    VStack(alignment: .leading, spacing: 12) {
+                        HStack(alignment: .firstTextBaseline) {
+                            TorrentCoreMacOverlayTitle(
+                                title: TorrentCoreMacOverlayTitle.name(selectedItem.name, or: "Torrent"),
+                                subtitle: TorrentCoreMacOverlayTitle.subtitle(
+                                    "Torrent",
+                                    TorrentCoreDisplayFormatter.state(selectedItem.summary.state)
+                                ),
+                                help: TorrentCoreHelpCatalog.Torrents.selectedTorrent
+                            )
+                            Spacer()
+                            Button("Close", systemImage: "xmark", action: close)
+                                .labelStyle(.iconOnly)
+                                .accessibilityIdentifier("inspector.close")
                         }
 
-                        ProgressView(
-                            value: selectedItem.summary.progressPercent,
-                            total: 100
-                        )
-                        Text(TorrentCoreDisplayFormatter.percent(
-                            selectedItem.summary.progressPercent
-                        ))
-                        .torrentCoreFont(.headline)
-                        .monospacedDigit()
-
-                        HStack {
-                            Button("Pause", action: pause)
-                                .disabled(!session.canPause(selectedItem.summary) || isActing)
-                                .accessibilityIdentifier("inspector.pause")
-                                .help(TorrentCoreHelpCatalog.Torrents.pause.summary)
-                            Button("Resume", action: resume)
-                                .disabled(!session.canResume(selectedItem.summary) || isActing)
-                                .accessibilityIdentifier("inspector.resume")
-                                .help(TorrentCoreHelpCatalog.Torrents.resume.summary)
-                        }
-
-                        HStack {
-                            if session.canMakeNext(selectedItem.summary) {
-                                Button("Make Next", action: makeNext).disabled(isActing)
-                            }
-                            if session.canHold(selectedItem.summary) {
-                                Button("Hold", action: hold).disabled(isActing)
-                            }
-                            if session.canReleaseHold(selectedItem.summary) {
-                                Button("Release Hold", action: releaseHold).disabled(isActing)
-                            }
-                        }
-                        HStack {
-                            if session.canResumeNext(selectedItem.summary) {
-                                Button("Resume Next", action: resumeNext).disabled(isActing)
-                            }
-                            if session.canResumeOnHold(selectedItem.summary) {
-                                Button("Resume on Hold", action: resumeOnHold).disabled(isActing)
-                            }
-                        }
-
-                        HStack {
-                            Button("Peers", action: showPeers)
-                                .disabled(
-                                    selectedItem.summary.torrentID == nil
-                                        || !session.connectionState.isConnected
-                                )
-                                .accessibilityIdentifier("inspector.peers")
-                                .help(TorrentCoreHelpCatalog.Torrents.peers.summary)
-                            Button("Trackers", action: showTrackers)
-                                .disabled(
-                                    selectedItem.summary.torrentID == nil
-                                        || !session.connectionState.isConnected
-                                )
-                                .accessibilityIdentifier("inspector.trackers")
-                                .help(TorrentCoreHelpCatalog.Torrents.trackers.summary)
-                        }
-                        HStack {
-                            Button("History", action: showHistory)
-                                .disabled(selectedItem.summary.torrentID == nil)
-                                .accessibilityIdentifier("inspector.history")
-                            Button("Logs", action: showLogs)
-                                .disabled(selectedItem.summary.torrentID == nil)
-                                .accessibilityIdentifier("inspector.logs")
-                        }
-
-                        Divider()
+                        relatedData(selectedItem)
 
                         TorrentCoreMacPhaseBanner(
                             phase: session.torrentDetail.phase,
                             lastSuccessfulAt: session.torrentDetail.lastSuccessfulAt
                         )
 
-                        detailRows(fallback: selectedItem)
+                        fieldGroups(fallback: selectedItem)
 
-                        Divider()
-
-                        VStack(alignment: .leading, spacing: 8) {
-                            Text("Recovery Actions")
-                                .torrentCoreFont(.headline)
-                            Button("Refresh Metadata", action: refreshMetadata)
-                                .disabled(
-                                    !session.canRefreshMetadata(selectedItem.summary)
-                                        || isActing
-                                )
-                                .accessibilityIdentifier("inspector.refreshMetadata")
-                                .help(TorrentCoreHelpCatalog.Torrents.refreshMetadata.summary)
-                            Button("Reset Metadata Session", action: requestMetadataReset)
-                                .disabled(
-                                    !session.canResetMetadataSession(selectedItem.summary)
-                                        || isActing
-                                )
-                                .accessibilityIdentifier("inspector.resetMetadata")
-                                .help(TorrentCoreHelpCatalog.Torrents.resetMetadata.summary)
-                            Button("Retry Completion Callback", action: requestCallbackRetry)
-                                .disabled(
-                                    !session.canRetryCompletionCallback(selectedItem.summary)
-                                        || isActing
-                                )
-                                .accessibilityIdentifier("inspector.retryCallback")
-                                .help(TorrentCoreHelpCatalog.Torrents.retryCallback.summary)
+                        TorrentCoreMacOverlayActions {
+                            actionButton(.pause, "Pause", systemImage: "pause",
+                                         help: TorrentCoreHelpCatalog.Torrents.pause.summary,
+                                         identifier: "inspector.pause", perform: pause)
+                            actionButton(.resume, "Resume", systemImage: "play",
+                                         help: TorrentCoreHelpCatalog.Torrents.resume.summary,
+                                         identifier: "inspector.resume", perform: resume)
+                            actionButton(.makeNext, "Make Next", systemImage: "arrow.up.to.line",
+                                         identifier: "inspector.makeNext", perform: makeNext)
+                            actionButton(.hold, "Hold", systemImage: "hand.raised",
+                                         identifier: "inspector.hold", perform: hold)
+                            actionButton(.releaseHold, "Release Hold", systemImage: "hand.raised.slash",
+                                         identifier: "inspector.releaseHold", perform: releaseHold)
+                            actionButton(.resumeNext, "Resume Next", systemImage: "forward.end",
+                                         identifier: "inspector.resumeNext", perform: resumeNext)
+                            actionButton(.resumeOnHold, "Resume on Hold", systemImage: "play.circle",
+                                         identifier: "inspector.resumeOnHold", perform: resumeOnHold)
+                            actionButton(.refreshMetadata, "Refresh Metadata", systemImage: "arrow.clockwise",
+                                         help: TorrentCoreHelpCatalog.Torrents.refreshMetadata.summary,
+                                         identifier: "inspector.refreshMetadata", perform: refreshMetadata)
+                            actionButton(.resetMetadataSession, "Reset Metadata Session",
+                                         systemImage: "arrow.counterclockwise",
+                                         help: TorrentCoreHelpCatalog.Torrents.resetMetadata.summary,
+                                         identifier: "inspector.resetMetadata", perform: requestMetadataReset)
+                            actionButton(.retryCompletionCallback, "Retry Completion Callback",
+                                         systemImage: "arrow.uturn.right",
+                                         help: TorrentCoreHelpCatalog.Torrents.retryCallback.summary,
+                                         identifier: "inspector.retryCallback", perform: requestCallbackRetry)
                         }
 
-                        Divider()
-
-                        VStack(alignment: .leading, spacing: 8) {
-                            Text("Remove")
-                                .torrentCoreFont(.headline)
-                            Button("Remove from TorrentCore", role: .destructive) {
+                        TorrentCoreMacOverlayActions(title: "Remove") {
+                            actionButton(.remove, "Remove from TorrentCore", systemImage: "minus.circle",
+                                         help: TorrentCoreHelpCatalog.Torrents.remove.summary,
+                                         identifier: "inspector.remove", role: .destructive) {
                                 requestRemoval(false)
                             }
-                            .disabled(!session.canRemove(selectedItem.summary) || isActing)
-                            .accessibilityIdentifier("inspector.remove")
-                            .help(TorrentCoreHelpCatalog.Torrents.remove.summary)
-
-                            Button("Remove & Delete Data", role: .destructive) {
+                            actionButton(.remove, "Remove & Delete Data", systemImage: "trash",
+                                         help: TorrentCoreHelpCatalog.Torrents.deleteData.summary,
+                                         identifier: "inspector.deleteData", role: .destructive) {
                                 requestRemoval(true)
                             }
-                            .disabled(!session.canRemove(selectedItem.summary) || isActing)
-                            .accessibilityIdentifier("inspector.deleteData")
-                            .help(TorrentCoreHelpCatalog.Torrents.deleteData.summary)
                         }
                     }
                     .padding(16)
@@ -1840,151 +1759,196 @@ private struct TorrentCoreMacTorrentInspector: View {
         }
     }
 
+    /// Links to the torrent's related views (UI-001 slice 9, TUI-016, TUI-034).
+    private func relatedData(_ item: TorrentCoreTorrentListItem) -> some View {
+        let hasTorrentID = item.summary.torrentID != nil
+        let isConnected = session.connectionState.isConnected
+        let offline = TorrentCoreFeatureActionError.offline.errorDescription ?? ""
+        return TorrentCoreMacRelatedData {
+            Button("Peers", systemImage: "person.2", action: showPeers)
+                .disabled(!hasTorrentID || !isConnected)
+                .torrentCoreHelp(isConnected ? TorrentCoreHelpCatalog.Torrents.peers.summary : offline)
+                .accessibilityIdentifier("inspector.peers")
+            Button("Trackers", systemImage: "antenna.radiowaves.left.and.right", action: showTrackers)
+                .disabled(!hasTorrentID || !isConnected)
+                .torrentCoreHelp(isConnected ? TorrentCoreHelpCatalog.Torrents.trackers.summary : offline)
+                .accessibilityIdentifier("inspector.trackers")
+            Button("History", systemImage: "clock", action: showHistory)
+                .disabled(!hasTorrentID)
+                .accessibilityIdentifier("inspector.history")
+            Button("Logs", systemImage: "doc.text", action: showLogs)
+                .disabled(!hasTorrentID)
+                .accessibilityIdentifier("inspector.logs")
+        }
+    }
+
+    /// An action button that stays visible; greyed, its hover note says why (UI-001 slice 9, TUI-016, B-18).
+    private func actionButton(
+        _ action: TorrentCoreTorrentAction,
+        _ title: String,
+        systemImage: String,
+        help: String? = nil,
+        identifier: String,
+        role: ButtonRole? = nil,
+        perform: @escaping () -> Void
+    ) -> some View {
+        let torrent = selectedItem?.summary
+        let isAvailable = torrent.map { session.isActionAvailable(action, for: $0, isActing: isActing) } ?? false
+        let reason = torrent.flatMap { session.unavailableReason(action, for: $0, isActing: isActing) }
+        return Button(role: role, action: perform) {
+            Label(title, systemImage: systemImage)
+        }
+        .disabled(!isAvailable)
+        .torrentCoreHelp(isAvailable ? (help ?? "") : (reason ?? help ?? ""))
+        .accessibilityIdentifier(identifier)
+    }
+
     @ViewBuilder
-    private func detailRows(fallback: TorrentCoreTorrentListItem) -> some View {
+    private func fieldGroups(fallback: TorrentCoreTorrentListItem) -> some View {
         let detail = session.torrentDetail.value
-        VStack(spacing: 9) {
-            TorrentCoreMacDetailRow(
-                label: "Downloaded",
-                value: TorrentCoreDisplayFormatter.bytes(
-                    detail?.downloadedBytes ?? fallback.summary.downloadedBytes
+        let summary = fallback.summary
+        TorrentCoreMacOverlayGroup(title: "Torrent") {
+            TorrentCoreMacOverlayFields {
+                TorrentCoreMacOverlayField(
+                    "Category",
+                    TorrentCoreDisplayFormatter.category(summary.categoryKey)
                 )
-            )
-            TorrentCoreMacDetailRow(
-                label: "Total Size",
-                value: TorrentCoreDisplayFormatter.bytes(
-                    detail?.totalBytes ?? fallback.summary.totalBytes
+                TorrentCoreMacOverlayField(
+                    "Added",
+                    TorrentCoreDisplayFormatter.timestamp(detail?.addedAt ?? summary.addedAt)
                 )
-            )
-            TorrentCoreMacDetailRow(
-                label: "Download",
-                value: TorrentCoreDisplayFormatter.rate(
-                    detail?.downloadRateBytesPerSecond
-                        ?? fallback.summary.downloadRateBytesPerSecond
+                TorrentCoreMacOverlayField(
+                    "Completed",
+                    TorrentCoreDisplayFormatter.timestamp(detail?.completedAt ?? summary.completedAt)
                 )
-            )
-            TorrentCoreMacDetailRow(
-                label: "Upload",
-                value: TorrentCoreDisplayFormatter.rate(
-                    detail?.uploadRateBytesPerSecond
-                        ?? fallback.summary.uploadRateBytesPerSecond
+                TorrentCoreMacOverlayField(
+                    "Error",
+                    TorrentCoreDisplayFormatter.operatorValue(detail?.errorMessage ?? summary.errorMessage)
                 )
-            )
-            TorrentCoreMacDetailRow(
-                label: "Peers",
-                value: (detail?.connectedPeerCount
-                    ?? fallback.summary.connectedPeerCount).formatted()
-            )
-            TorrentCoreMacDetailRow(
-                label: "Trackers",
-                value: (detail?.trackerCount ?? fallback.summary.trackerCount).formatted()
-            )
-            TorrentCoreMacDetailRow(
-                label: "Reason",
-                value: TorrentCoreDisplayFormatter.waitReason(
-                    detail?.waitReason ?? fallback.summary.waitReason
+                TorrentCoreMacOverlayCopyableField(
+                    "Info Hash",
+                    detail?.infoHash,
+                    accessibilityIdentifier: "torrents.copyInfoHash"
                 )
-            )
-            TorrentCoreMacDetailRow(
-                label: "Queue #",
-                value: (detail?.queuePosition ?? fallback.summary.queuePosition)?.formatted()
-                    ?? TorrentCoreDisplayFormatter.missing
-            )
-            TorrentCoreMacDetailRow(
-                label: "Priority #",
-                value: (detail?.priorityQueuePosition
-                    ?? fallback.summary.priorityQueuePosition)?.formatted() ?? TorrentCoreDisplayFormatter.missing
-            )
-            TorrentCoreMacDetailRow(
-                label: "Held #",
-                value: (detail?.heldQueuePosition
-                    ?? fallback.summary.heldQueuePosition)?.formatted() ?? TorrentCoreDisplayFormatter.missing
-            )
-            TorrentCoreMacDetailRow(
-                label: "Added",
-                value: TorrentCoreDisplayFormatter.timestamp(
-                    detail?.addedAt ?? fallback.summary.addedAt
+                TorrentCoreMacOverlayCopyableField(
+                    "Torrent ID",
+                    summary.torrentID?.uuidString,
+                    accessibilityIdentifier: "torrents.copyTorrentID"
                 )
-            )
-            TorrentCoreMacDetailRow(
-                label: "Completed",
-                value: TorrentCoreDisplayFormatter.timestamp(
-                    detail?.completedAt ?? fallback.summary.completedAt
+            }
+        }
+        TorrentCoreMacOverlayGroup(title: "Transfer") {
+            VStack(alignment: .leading, spacing: 4) {
+                ProgressView(value: summary.progressPercent, total: 100)
+                Text(TorrentCoreDisplayFormatter.percent(summary.progressPercent))
+                    .torrentCoreFont(.headline)
+                    .monospacedDigit()
+            }
+            TorrentCoreMacOverlayFields {
+                TorrentCoreMacOverlayField(
+                    "Downloaded",
+                    TorrentCoreDisplayFormatter.bytes(detail?.downloadedBytes ?? summary.downloadedBytes)
                 )
-            )
-            TorrentCoreMacDetailRow(
-                label: "Last Activity",
-                value: TorrentCoreDisplayFormatter.timestamp(
-                    detail?.lastActivityAt ?? fallback.summary.lastActivityAt
+                TorrentCoreMacOverlayField(
+                    "Total Size",
+                    TorrentCoreDisplayFormatter.bytes(detail?.totalBytes ?? summary.totalBytes)
                 )
-            )
-            TorrentCoreMacDetailRow(
-                label: "No Progress Since",
-                value: TorrentCoreDisplayFormatter.timestamp(
-                    detail?.downloadNoProgressStartedAt
-                        ?? fallback.summary.downloadNoProgressStartedAt
+                TorrentCoreMacOverlayField(
+                    "Download",
+                    TorrentCoreDisplayFormatter.rate(
+                        detail?.downloadRateBytesPerSecond ?? summary.downloadRateBytesPerSecond
+                    )
                 )
-            )
-            TorrentCoreMacDetailRow(
-                label: "Last Yielded",
-                value: TorrentCoreDisplayFormatter.timestamp(
-                    detail?.downloadLastYieldedAt
-                        ?? fallback.summary.downloadLastYieldedAt
+                TorrentCoreMacOverlayField(
+                    "Upload",
+                    TorrentCoreDisplayFormatter.rate(
+                        detail?.uploadRateBytesPerSecond ?? summary.uploadRateBytesPerSecond
+                    )
                 )
-            )
-            TorrentCoreMacDetailRow(
-                label: "Download Yielded",
-                value: (detail?.isDownloadYielded
-                    ?? fallback.summary.isDownloadYielded) ? "Yes" : "No"
-            )
-            TorrentCoreMacDetailRow(
-                label: "Queue Held",
-                value: (detail?.isQueueHeld
-                    ?? fallback.summary.isQueueHeld) ? "Yes" : "No"
-            )
-            TorrentCoreMacDetailRow(
-                label: "Callback",
-                value: TorrentCoreDisplayFormatter.operatorValue(
-                    detail?.completionCallbackStateLabel
-                        ?? fallback.summary.completionCallbackStateLabel
+                TorrentCoreMacOverlayField(
+                    "Peers",
+                    (detail?.connectedPeerCount ?? summary.connectedPeerCount).formatted()
                 )
-            )
-            TorrentCoreMacDetailRow(
-                label: "Callback Pending Since",
-                value: TorrentCoreDisplayFormatter.timestamp(
-                    detail?.completionCallbackPendingSince
-                        ?? fallback.summary.completionCallbackPendingSince
+                TorrentCoreMacOverlayField(
+                    "Trackers",
+                    (detail?.trackerCount ?? summary.trackerCount).formatted()
                 )
-            )
-            TorrentCoreMacDetailRow(
-                label: "Callback Invoked",
-                value: TorrentCoreDisplayFormatter.timestamp(
-                    detail?.completionCallbackInvokedAt
-                        ?? fallback.summary.completionCallbackInvokedAt
+                TorrentCoreMacOverlayField(
+                    "Last Activity",
+                    TorrentCoreDisplayFormatter.timestamp(detail?.lastActivityAt ?? summary.lastActivityAt)
                 )
-            )
-            TorrentCoreMacDetailRow(
-                label: "Callback Error",
-                value: TorrentCoreDisplayFormatter.operatorValue(
-                    detail?.completionCallbackLastError
-                        ?? fallback.summary.completionCallbackLastError
+            }
+        }
+        TorrentCoreMacOverlayGroup(title: "Queue") {
+            TorrentCoreMacOverlayFields {
+                TorrentCoreMacOverlayField(
+                    "Reason",
+                    TorrentCoreDisplayFormatter.waitReason(detail?.waitReason ?? summary.waitReason)
                 )
-            )
-            TorrentCoreMacDetailRow(
-                label: "Info Hash",
-                value: detail?.infoHash ?? TorrentCoreDisplayFormatter.missing
-            )
-            TorrentCoreMacCopyableDetailRow(
-                label: "Torrent ID",
-                value: fallback.summary.torrentID?.uuidString,
-                accessibilityIdentifier: "torrents.copyTorrentID"
-            )
-            TorrentCoreMacDetailRow(
-                label: "Error",
-                value: TorrentCoreDisplayFormatter.operatorValue(
-                    detail?.errorMessage ?? fallback.summary.errorMessage
+                TorrentCoreMacOverlayField(
+                    "Queue #",
+                    (detail?.queuePosition ?? summary.queuePosition)?.formatted()
+                        ?? TorrentCoreDisplayFormatter.missing
                 )
-            )
+                TorrentCoreMacOverlayField(
+                    "Priority #",
+                    (detail?.priorityQueuePosition ?? summary.priorityQueuePosition)?.formatted()
+                        ?? TorrentCoreDisplayFormatter.missing
+                )
+                TorrentCoreMacOverlayField(
+                    "Held #",
+                    (detail?.heldQueuePosition ?? summary.heldQueuePosition)?.formatted()
+                        ?? TorrentCoreDisplayFormatter.missing
+                )
+                TorrentCoreMacOverlayField(
+                    "Queue Held",
+                    (detail?.isQueueHeld ?? summary.isQueueHeld) ? "Yes" : "No"
+                )
+                TorrentCoreMacOverlayField(
+                    "Download Yielded",
+                    (detail?.isDownloadYielded ?? summary.isDownloadYielded) ? "Yes" : "No"
+                )
+                TorrentCoreMacOverlayField(
+                    "Last Yielded",
+                    TorrentCoreDisplayFormatter.timestamp(
+                        detail?.downloadLastYieldedAt ?? summary.downloadLastYieldedAt
+                    )
+                )
+                TorrentCoreMacOverlayField(
+                    "No Progress Since",
+                    TorrentCoreDisplayFormatter.timestamp(
+                        detail?.downloadNoProgressStartedAt ?? summary.downloadNoProgressStartedAt
+                    )
+                )
+            }
+        }
+        TorrentCoreMacOverlayGroup(title: "Completion Callback") {
+            TorrentCoreMacOverlayFields {
+                TorrentCoreMacOverlayField(
+                    "Callback",
+                    TorrentCoreDisplayFormatter.operatorValue(
+                        detail?.completionCallbackStateLabel ?? summary.completionCallbackStateLabel
+                    )
+                )
+                TorrentCoreMacOverlayField(
+                    "Callback Pending Since",
+                    TorrentCoreDisplayFormatter.timestamp(
+                        detail?.completionCallbackPendingSince ?? summary.completionCallbackPendingSince
+                    )
+                )
+                TorrentCoreMacOverlayField(
+                    "Callback Invoked",
+                    TorrentCoreDisplayFormatter.timestamp(
+                        detail?.completionCallbackInvokedAt ?? summary.completionCallbackInvokedAt
+                    )
+                )
+                TorrentCoreMacOverlayField(
+                    "Callback Error",
+                    TorrentCoreDisplayFormatter.operatorValue(
+                        detail?.completionCallbackLastError ?? summary.completionCallbackLastError
+                    )
+                )
+            }
         }
     }
 }
