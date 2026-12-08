@@ -768,9 +768,17 @@ struct TorrentCoreMacTorrentsView: View {
         TableColumn(columnTitle(.progress), value: \.progress) { item in
             HStack(spacing: 6) {
                 ProgressView(value: item.progress, total: 100)
-                Text(TorrentCoreDisplayFormatter.percent(item.progress))
+                // The hidden widest value ("100.0%") sizes the label, so 100% keeps its % sign; the bar takes
+                // any shortfall when the column is narrow.
+                Text(TorrentCoreDisplayFormatter.percent(100))
                     .monospacedDigit()
-                    .frame(width: 48, alignment: .trailing)
+                    .fixedSize()
+                    .hidden()
+                    .overlay(alignment: .trailing) {
+                        Text(TorrentCoreDisplayFormatter.percent(item.progress))
+                            .monospacedDigit()
+                            .fixedSize()
+                    }
             }
         }
         .width(min: TorrentCoreMacTableColumnSizing.minimumWidth, ideal: 160)
