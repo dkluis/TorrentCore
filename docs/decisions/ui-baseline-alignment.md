@@ -10,7 +10,7 @@ process follows TVMaze UI-009 ([progress](https://github.com/dkluis/TVMaze/blob/
 [findings](https://github.com/dkluis/TVMaze/blob/master/docs/decisions/native-ui-baseline-findings.md)). Work-queue
 item: [UI-001](../work-queue.md#user-interface).
 
-Status: **P2 done** (2026-12-04): all six sittings walked on Production; findings TUI-007–TUI-044 recorded. **P3 done** (2026-12-05): dispositions agreed, slices 2–11 planned (slice 12 added 2026-12-07). **P4**: slices 1–12 deployed on Dick Production (last: Shared DMG `TorrentCore.2026.12.07.shared.nativeui-deploy-optimization-refactorings`, 2026-12-07); the same DMG on Tom (2026-12-08) is the last P4 step. Next: P5. Branch
+Status: **P2 done** (2026-12-04): all six sittings walked on Production; findings TUI-007–TUI-044 recorded. **P3 done** (2026-12-05): dispositions agreed, slices 2–11 planned (slice 12 added 2026-12-07). **P4 done** (2026-12-08): slices 1–12 deployed on Dick Production (last: Shared DMG `TorrentCore.2026.12.08.shared.native-progress-percent-fix`, 2026-12-08). Next: P5. Branch
 `ui/baseline-alignment` from `main` at `cf62fcd`; first commit `1f15e58`; fast-forwarded into `main` and pushed when approved (last `a9fcc3c`).
 
 ## Scope
@@ -51,7 +51,7 @@ TVMaze decisions are cited as "TVMaze D-##" so the two number sets do not mix.
 | P1 | Inventory Native from source, screen by screen, against the baseline | [P1 Inventory](#p1-inventory) | Done (2026-12-04): operator review done |
 | P2 | Walkthrough using the operator's Production screenshots | [P2 Walkthrough](#p2-walkthrough) | Done (2026-12-04): six sittings, TUI-007–TUI-044 |
 | P3 | Findings, each with a disposition the operator agrees one at a time | [P3 Findings](#p3-findings) | Done (2026-12-05): every finding and candidate has a disposition; slices 2–11 planned |
-| P4 | Small fix slices, each built, deployed, and verified in Production before the next | [P4 Fix Slices](#p4-fix-slices) | In progress: slices 1–12 deployed on Dick Production; Tom's install of the same DMG (2026-12-08) remains |
+| P4 | Small fix slices, each built, deployed, and verified in Production before the next | [P4 Fix Slices](#p4-fix-slices) | Done (2026-12-08): slices 1–12 deployed on Dick Production |
 | P5 | TorrentCore notes and gap list | [P5 Notes And Gap List](#p5-notes-and-gap-list) | Not started |
 | P6 | Operator acceptance and work-queue follow-ups | [P6 Acceptance](#p6-acceptance-and-follow-ups) | Not started |
 
@@ -518,3 +518,4 @@ slice 10d (`5d364322`).
 | 2026-12-08 | Record brought up to date (operator approved): the Status line, the P4 phase row, and the slice 10–12 status cells now match this log. P4 ends with Tom's install of the same DMG; then P5 starts with a draft gap list for the operator. UI-002 waits until UI-001 has been through P6 (operator). |
 | 2026-12-08 | Bug fix Native `1.12.2` build `31` (operator): the Torrents Progress column dropped the `%` at `100.0%`, as the label had a fixed 48 pt width. The label is now as wide as `TorrentCoreDisplayFormatter.percent(100)` and never shortens; the bar takes any shortfall. History's Progress had no fixed width. Verified by the operator from Xcode ("Fix works"); committed `65d4ef0` and pushed (operator approved; `4f2b380..65d4ef0`). |
 | 2026-12-08 | Shared DMG `TorrentCore.2026.12.08.shared.native-progress-percent-fix` built from `65d4ef0` (Service `1.5.0` build `22` and WebUI2 `1.0.0` build `22` unchanged, Native `1.12.2` build `31`; the combined builder always carries all three) and installed on Dick Production by the operator. Tom (`toms-mac-mini-1`) gets this DMG on 2026-12-08 in place of `TorrentCore.2026.12.07.shared.nativeui-deploy-optimization-refactorings`. |
+| 2026-12-08 | Operator decision: Tom's installation state is not tracked in these documents; the deployment scripting determines what a Tom DMG needs. P4 therefore ends with the Dick Production install of `TorrentCore.2026.12.08.shared.native-progress-percent-fix`; the Status line and the P4 phase row are updated. Next: P5. |
